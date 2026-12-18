@@ -1,0 +1,7 @@
+{
+  "version": "1.0",
+  "stalledEngagementDays": 7,
+  "aiSummaryMaxWords": 120,
+  "cacheStaleMinutes": 15,
+  "nfr1P95Seconds": 3
+}

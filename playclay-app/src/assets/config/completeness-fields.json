@@ -1,0 +1,10 @@
+{
+  "version": "1.0",
+  "fields": [
+    { "label": "Email", "keys": ["email"] },
+    { "label": "Enquiry Source", "keys": ["enquiry_source", "lead_source"] },
+    { "label": "Rating", "keys": ["rating"] },
+    { "label": "Company Name", "keys": ["company"] },
+    { "label": "Status", "keys": ["lead_status"] }
+  ]
+}

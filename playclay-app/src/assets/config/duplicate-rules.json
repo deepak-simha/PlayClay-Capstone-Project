@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "match": ["email", "phone"],
+  "requireBothFields": true,
+  "normalize": { "email": "lowercase_trim", "phone": "digits_only" }
+}

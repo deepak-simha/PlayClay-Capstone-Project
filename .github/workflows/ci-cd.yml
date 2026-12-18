@@ -1,0 +1,95 @@
+# T22 — CI/CD: build, test, deploy static SPA to GitHub Pages (staging/training only).
+# NFR9, P14 — do not promote to PlayClay production from this workflow.
+name: CI/CD (staging)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: playclay-app
+
+jobs:
+  test:
+    name: Build & unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: playclay-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup Chrome for Karma
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Unit tests
+        env:
+          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
+        run: npm run test:ci
+        # Fail the pipeline if tests fail (T22 DoD)
+
+      - name: Staging build
+        env:
+          # Public pool id only — never put IAM access keys in secrets used here as client env.
+          COGNITO_IDENTITY_POOL_ID: ${{ secrets.COGNITO_IDENTITY_POOL_ID }}
+          BEDROCK_REGION: ${{ secrets.BEDROCK_REGION || 'us-east-1' }}
+        run: |
+          BASE_HREF="/${GITHUB_REPOSITORY#*/}/"
+          if [ -n "$COGNITO_IDENTITY_POOL_ID" ]; then
+            sed -i "s|\${COGNITO_IDENTITY_POOL_ID}|${COGNITO_IDENTITY_POOL_ID}|g" src/environments/environment.staging.ts
+          fi
+          sed -i "s|bedrockRegion: 'us-east-1'|bedrockRegion: '${BEDROCK_REGION}'|g" src/environments/environment.staging.ts
+          npx ng build --configuration=staging --base-href "$BASE_HREF"
+
+      - name: SPA fallback for GitHub Pages
+        id: dist
+        run: |
+          if [ -d "dist/playclay-lead-screens/browser" ]; then
+            OUT="dist/playclay-lead-screens/browser"
+          else
+            OUT="dist/playclay-lead-screens"
+          fi
+          cp "$OUT/index.html" "$OUT/404.html"
+          echo "dir=$OUT" >> "$GITHUB_OUTPUT"
+          echo "Staging origin (add to PlayClay CORS allow-list): https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: playclay-app/${{ steps.dist.outputs.dir }}
+
+  deploy:
+    name: Deploy GitHub Pages (staging only)
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

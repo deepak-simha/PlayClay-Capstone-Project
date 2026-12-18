@@ -1,0 +1,136 @@
+---
+description: PlayClay capstone SDD principles P1–P25 (spec trade-offs, AI, PlayClay read-only, Bedrock Haiku 5.5)
+alwaysApply: true
+---
+
+# Principles — PlayClay Lead screens (Sign-in, Leads, Lead Details, Lead Analysis)
+
+SDD · Owner: Product owner + Tech lead · Referenced by `design.md` and every task's definition of done.
+
+Purpose: the few rules that decide trade-offs when the spec is silent. Each one traces to `intent.md` or `requirements.md`.
+
+- `design.md` must follow these; any deviation is an ADR (`design.md` §12) citing the principle ID.
+- A principle changes only through a change-log entry approved by the product owner and tech lead.
+- If a principle depends on an open question (Q2–Q14), it holds in its strictest reading until answered.
+
+| Field | Value |
+|---|---|
+| Spec ID | `SPEC-playclay-lead-screens` |
+| Intent | `intent.md` (Approved) |
+| Requirements | `requirements.md` v2.4 (Approved, 2026-12-17) |
+| Stories | `US-01` to `US-13` (epics E0–E4; E0 = enablers) |
+| Status | Approved |
+| Version | 0.8 |
+| Last updated | 2026-12-17 |
+
+## The one-line test
+
+Every decision should make this sentence more true: **a rep signs in with their PlayClay account, finds a lead, opens one place that shows who the lead is, how they fit, what they have done, what the risks are, and the one thing to do next—and can trust every word because it is computed from PlayClay data or linked to its source, with gaps named instead of guessed.**
+
+---
+
+## 1. Product principles
+
+**P1. Prepare the first conversation, nothing more.**
+The app exists so a rep can prepare for first and later contact after sign-in. Features that change PlayClay (read/write lead data, log activity, convert, quotes), rank leads, auto-assign, draft outreach, or pull data from the web are non-goals. The next best action is one step from a fixed list plus a grounded reason; the rep accepts or dismisses—it is not email or call script text. *(intent: Outcome, Non-goals; requirements R9, R18, R19)*
+
+**P2. One flow: sign-in → Leads → Lead Details → Lead Analysis.**
+Navigation stays in that path for v1. **Analyse lead** opens `/leads/{id}/analysis` for the lead on screen. Exactly one suggested next best action is shown—not a ranked list of options. A separate manager dashboard, contacts/opportunities/cases, and production rollout are out of scope. *(intent: Solution, Scope, Non-goals; requirements R6, R10, R18)*
+
+**P3. Show the gaps, don't hide them.**
+What is not known is as valuable as what is known: missing completeness fields are named, empty list fields stay blank or "Not available", Activity shows "No activity yet" when appropriate, and AI sections say when there is not enough data instead of filling the space. *(intent: Outcome, What each page shows; requirements R5.AC2, R12, R15, R16.AC3, R21)*
+
+**P4. Reps and managers share the same pages.**
+Sales managers use the same Leads, Lead Details and Lead Analysis screens as reps. There is no separate manager view in v1. *(intent: Users, Non-goals; requirements glossary "Rep")*
+
+**P5. Never block the whole journey on one failure.**
+Sign-in failures stay on sign-in with a clear error. List and detail pages distinguish empty data from API failure without inventing rows. On Lead Analysis, each of the six sections loads on its own; one empty or failed section shows a message there while the others still render. Computed sections (Snapshot, Fit, Activity) do not depend on AI. *(intent: What each page shows; requirements R2, R7, R8.AC3, R14.AC2, R21, NFR10)*
+
+## 2. AI and trust principles
+
+**P6. Grounded or silent.**
+AI may state only facts present in the lead and activity data retrieved for that lead. Every AI summary and risks statement links to its source field or record; the next-action reason links to the same data. Statements that cannot be linked are not shown. Missing facts are gaps, not guesses or outside knowledge. *(intent: Section 8; requirements R16, R17, R22, R-AI1, R-AI2, R-AI5)*
+
+**P7. AI only in three sections.**
+Snapshot, Fit and Activity are always computed in code with versioned rules—never the model. Only AI summary, Risks and gaps, and Next best action use AI. *(intent: Section 7–8; requirements NFR10, R-AI4)*
+
+**P8. Minimum necessary model input.**
+All retrieved lead and activity fields for that lead may be sent to the model **except gender, email and phone** (Q13 deny-list). If an activity or lead fetch fails, the model is given only what was retrieved and the UI states what was missing—no inference to paper over API gaps. *(intent: Constraints; requirements R22, NFR4; `design.md` §5.5)*
+
+**P9. The rep owns the next step.**
+The system suggests one action from a fixed list with a cited reason; the rep accepts or dismisses, and every decision is recorded with **leadId, decision, suggestedActionId, decidedAt, userName** (Q7, `design.md` §5.4). Accepting does not change lead data in PlayClay. *(intent: Section 7–8, baseline R6; requirements R18, R19, NFR8)*
+
+**P10. Freshness is visible and cache-backed.**
+Analysis is served from a cache so Lead Analysis loads within three seconds (**p95**, Q2); it is refreshed within fifteen minutes of lead or activity changes. The page shows when the analysis was done and which ICP rules version applied to Fit. *(intent: Section 8, Constraints; requirements R20, NFR1, NFR2)*
+
+## 3. Privacy and security principles
+
+**P11. Lead data stays in the approved environment.**
+The three AI sections use **Amazon Bedrock** — **Claude Haiku 5.5** (`global.anthropic.claude-haiku-5-5` or sponsor-chosen geo profile) — from the **Angular app** via `BedrockLlmService`, with **temporary AWS credentials** from a staging **Cognito identity pool** (no long-lived keys in git or logs; see `design.md` §7, ADR-9, ADR-11). Sponsor must treat Bedrock and the configured AWS account/region as within the **staging/training approved environment** (intent baseline R4, NFR4). No other lead personal data is sent outside that boundary. Model input follows intent §11 (minimal fields; never gender, email or phone). *(intent: Constraints §11; requirements NFR3, NFR4; Q14, Q17)*
+
+**P12. APIs only—no side doors or enrichment.**
+Lead data comes only from the Lead Information API; activities only from the Activities API, always with the rep's authorisation token. The app does not read PlayClay's database directly and does not add information from web or third-party enrichment. *(intent: Data flow, Non-goals, baseline R12; requirements NFR5, R22.AC1)*
+
+**P13. Authentication is PlayClay's; sessions end cleanly.**
+Reps sign in with their own PlayClay user name and password via the Authentication Service; passwords are not stored. The PlayClay `cognitoToken` is kept in **application memory only** until sign-out or tab close—not in persistent browser storage (`design.md` ADR-10). Expired or invalid tokens return the rep to sign-in; sign-out clears memory. Every rep sees the organisation's leads as the Lead Information API returns them. *(intent: Data flow, Access; requirements R1–R4, R5; Q15)*
+
+**P14. Read-only toward PlayClay.**
+The app is a mirror for preparation: no create, update or delete of lead or activity data through the APIs. Staging/training deployment only—no production rollout to PlayClay users in v1. *(intent: Non-goals, Constraints; requirements R9, NFR9)*
+
+## 4. Engineering principles
+
+**P15. Deterministic where possible, AI only where intent allows.**
+Snapshot tiles, ICP fit scoring, activity timeline and trends, data completeness, and stalled-engagement checks use fixed, versioned rules and tests. Only the three AI sections call the model. *(follows P5, P7; requirements R12–R15, NFR10)*
+
+**P16. Validate AI output against the grounding contract before display.**
+Model output must respect word limits, the fixed action list (Q4: four `actionId`s in `next-actions.json`), per-statement source links, and "not enough data" behaviour. Invalid output is rejected—show a safe failure in that section rather than unvalidated text. *(requirements R16–R18, R-AI1, R-AI5)*
+
+**P17. Performance and freshness are requirements, not aspirations.**
+Lead Analysis load using cache: **p95 ≤ 3 seconds** (Q2). Analysis refresh after data change: within **15 minutes** (Q2). *(requirements NFR1, NFR2)*
+
+**P18. Standalone app, bounded scope.**
+PlayClay itself is not modified. Stretch goals do not ship without intent and requirements updates. *(intent: Scope; requirements section 8, Q11)*
+
+**P19. No real lead or credential data in the repo.**
+No production user names, passwords, tokens, or real lead payloads in code, tests, fixtures, prompts in git, or evaluation sets. Use synthetic or generated test data with documented seeds. *(requirements NFR3; design/tasks DoD)*
+
+## 5. Delivery and quality principles
+
+**P20. Spec first, gates in order.**
+intent (G1, approved) → requirements (G2, approved) → design (G3) → tasks (G4 per PR). Gaps found in build flow back to the spec and re-approval.
+
+**P21. Open questions block what they block, and nothing else.**
+Q2–Q17 (see `design.md` §14); do not silently guess answers into production behaviour.
+
+**P22. Testable or it isn't a requirement.**
+EARS + Given/When/Then including edge cases; tests trace to acceptance criteria.
+
+**P23. Small, traceable increments.**
+Work maps to `US-#`, `R#`, `NFR#`, `tasks.md`; update `requirements.md` §9 as tasks land.
+
+**P24. AI-assisted work is declared and human-reviewed.**
+PRs label AI help and record tool, model, and human edits.
+
+**P25. Measure from day one.**
+Success measures from intent (M1–M6) without violating P11.
+
+---
+
+## Using these principles
+
+- **In design.md:** each component or ADR that bends a principle cites its ID.
+- **In reviews:** P6, P11–P14, P19.
+- **When in doubt:** more grounded → more private → less blocking for the rep.
+
+## Change log
+
+| Version | Date | Author | Change |
+|---|---|---|---|
+| 0.1 | 2026-12-17 | Capstone team | Initial draft from intent.md, requirements.md |
+| 0.2 | 2026-12-17 | Capstone team | P11 aligned with intent §11 (approved-environment boundary) |
+| 0.3 | 2026-12-17 | Capstone team | Moved canonical copy to `.cursor/rules/principles.mdc`; P11 OpenAI BFF (design ADR-9) |
+| 0.4 | 2026-12-17 | Capstone team | P11 Bedrock Haiku 5.5 + Cognito creds; P13 in-memory PlayClay token (ADR-10); aligned with `design.md` v2.1 |
+| 0.5 | 2026-12-17 | Capstone team | Q2 resolved: P10/P17 NFR1 p95 3s, NFR2 15m; requirements v1.6 |
+| 0.6 | 2026-12-17 | Capstone team | Q7 resolved: P9 audit payload §5.4 |
+| 0.7 | 2026-12-17 | Capstone team | Q13: P8 deny-list gender/email/phone only |
+| 0.8 | 2026-12-17 | Capstone team | Stories include E0 enablers US-11–US-13 (requirements v2.4) |

@@ -1,0 +1,65 @@
+{
+  "version": "1.0",
+  "criteria": [
+    {
+      "id": "industry",
+      "label": "Industry",
+      "fields": ["industry"],
+      "weight": 25,
+      "match": [
+        "Wholesale/distribution",
+        "Manufacturing",
+        "Professional services",
+        "Financial services",
+        "Technology"
+      ],
+      "partial": ["Retail", "Healthcare", "Education"],
+      "noMatch": ["Government", "Non-profit", "Personal/individual"]
+    },
+    {
+      "id": "buyer_role",
+      "label": "Buyer role",
+      "fields": ["title", "designation"],
+      "weight": 25,
+      "match": ["Owner", "CEO", "Director", "VP", "Head of Sales", "CIO", "IT Head"],
+      "partial": ["Sales Manager", "IT Manager", "Operations Manager"],
+      "noMatch": ["Executive", "Intern", "Student", "Consultant"]
+    },
+    {
+      "id": "lead_source",
+      "label": "Lead source",
+      "fields": ["enquiry_source", "lead_source"],
+      "weight": 20,
+      "match": ["Referral", "Partner", "Demo request"],
+      "partial": ["Webinar", "Trade show", "Web form", "Website", "Email", "Enquiry", "Event"],
+      "noMatch": ["Purchased list", "Cold call"]
+    },
+    {
+      "id": "engagement_status",
+      "label": "Engagement status",
+      "fields": ["lead_status"],
+      "weight": 15,
+      "match": ["Working", "Contacted"],
+      "partial": ["Open", "New"],
+      "noMatch": ["Unqualified", "Not interested"]
+    },
+    {
+      "id": "lead_rating",
+      "label": "Lead rating",
+      "fields": ["rating"],
+      "weight": 15,
+      "match": ["Hot"],
+      "partial": ["Warm"],
+      "noMatch": ["Cold"]
+    }
+  ],
+  "unavailableCriteria": [
+    { "id": "company_size", "label": "Company size" },
+    { "id": "country", "label": "Country" }
+  ],
+  "bands": [
+    { "minPercent": 70, "label": "Strong fit" },
+    { "minPercent": 40, "label": "Moderate fit" },
+    { "minPercent": 0, "label": "Weak fit" }
+  ]
+}
