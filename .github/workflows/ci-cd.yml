@@ -43,6 +43,8 @@ jobs:
       - name: Setup Chrome for Karma
         id: setup-chrome
         uses: browser-actions/setup-chrome@v1
+        with:
+          install-dependencies: true
 
       - name: Unit tests
         env:
@@ -54,10 +56,12 @@ jobs:
         env:
           # Public pool id only — never put IAM access keys in secrets used here as client env.
           COGNITO_IDENTITY_POOL_ID: ${{ secrets.COGNITO_IDENTITY_POOL_ID }}
-          BEDROCK_REGION: ${{ secrets.BEDROCK_REGION || 'us-east-1' }}
+          BEDROCK_REGION: ${{ secrets.BEDROCK_REGION }}
         run: |
+          set -euo pipefail
           BASE_HREF="/${GITHUB_REPOSITORY#*/}/"
-          if [ -n "$COGNITO_IDENTITY_POOL_ID" ]; then
+          BEDROCK_REGION="${BEDROCK_REGION:-us-east-1}"
+          if [ -n "${COGNITO_IDENTITY_POOL_ID:-}" ]; then
             sed -i "s|\${COGNITO_IDENTITY_POOL_ID}|${COGNITO_IDENTITY_POOL_ID}|g" src/environments/environment.staging.ts
           fi
           sed -i "s|bedrockRegion: 'us-east-1'|bedrockRegion: '${BEDROCK_REGION}'|g" src/environments/environment.staging.ts
