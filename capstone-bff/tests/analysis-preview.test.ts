@@ -53,4 +53,24 @@ describe('analysis preview-input', () => {
     expect(res.body.input.lead.lead_name).toBe('Sam');
     expect(res.body.input.activities[0].Email).toBeUndefined();
   });
+
+  it('records missing activities when the SPA omits them after a failed fetch (R22.AC3)', async () => {
+    loginMock.mockResolvedValue({
+      cognitoToken: 'secret-token',
+      organizationId: 'org-1',
+      userName: 'rep.jane',
+    });
+    const agent = request.agent(app);
+    await agent.post('/v1/auth/login').send({ userName: 'rep.jane', password: 'pw' });
+
+    const res = await agent.post('/v1/analysis/preview-input').send({
+      leadId: 'L1',
+      lead: { lead_name: 'Sam', mobile: '555-0100' },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.input.missing).toContain('activities');
+    expect(res.body.input.lead.mobile).toBeUndefined();
+    expect(res.body.input.lead.lead_name).toBe('Sam');
+  });
 });

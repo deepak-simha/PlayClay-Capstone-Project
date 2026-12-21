@@ -151,6 +151,23 @@ describe('AnalysisPageComponent', () => {
     expect(text).toContain('Call the lead');
   });
 
+  it('names missing activity data on AI sections when the activity fetch failed (R22.AC3)', async () => {
+    await setup(
+      analysisEntry({
+        activityError: 'Activities unavailable',
+        summary: {
+          enoughData: true,
+          statements: [{ text: 'Sam is New.', sourceRefs: ['lead_status'] }],
+          wordCount: 3,
+        },
+      }),
+    );
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Activities unavailable');
+    expect(text).toContain('Activity data was missing.');
+    expect(text).toContain('Sam is New.');
+  });
+
   it('exposes Sign out on analysis (R4.AC1 / T20)', async () => {
     await setup();
     const btn = (fixture.nativeElement as HTMLElement).querySelector(

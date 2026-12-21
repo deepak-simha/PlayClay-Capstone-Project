@@ -73,6 +73,44 @@ describe('analysis section routes', () => {
     expect(userPrompt).not.toContain('x@y.com');
   });
 
+  it('strips deny-listed keys from analysis options before Bedrock (R22)', async () => {
+    mockConverse.mockResolvedValue({
+      modelId: 'test',
+      text: JSON.stringify({
+        enoughData: true,
+        statements: [
+          {
+            text: 'Sam is currently marked New.',
+            sourceRefs: ['lead_name', 'lead_status'],
+          },
+        ],
+      }),
+    });
+
+    const agent = await signedIn(app);
+    const res = await agent.post('/v1/analysis/summary').send({
+      leadId: 'L1',
+      lead: { lead_name: 'Sam', lead_status: 'New' },
+      activities: [],
+      options: {
+        email: 'secret@example.com',
+        phone: '555-0100',
+        gender: 'F',
+        mobile: '555-0101',
+        computedHints: { duplicateCount: 0 },
+      },
+    });
+
+    expect(res.status).toBe(200);
+    expect(mockConverse).toHaveBeenCalled();
+    const userPrompt = mockConverse.mock.calls[0][1] as string;
+    expect(userPrompt).not.toContain('secret@example.com');
+    expect(userPrompt).not.toContain('555-0100');
+    expect(userPrompt).not.toContain('555-0101');
+    expect(userPrompt).toContain('computedHints');
+    expect(userPrompt).toContain('duplicateCount');
+  });
+
   it('rejects unknown actionId from model as unavailable', async () => {
     mockConverse.mockResolvedValue({
       modelId: 'test',

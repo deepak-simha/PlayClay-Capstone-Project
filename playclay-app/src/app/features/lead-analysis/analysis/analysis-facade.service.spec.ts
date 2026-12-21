@@ -180,6 +180,23 @@ describe('AnalysisFacadeService', () => {
     expect(cache.set).not.toHaveBeenCalled();
   });
 
+  it('omits activities from the AI request when the activity fetch failed (R22.AC3)', () => {
+    detail.load.and.returnValue(
+      of({ lead, activities: [], activityError: 'Activities unavailable' }),
+    );
+
+    facade.load('L1').subscribe();
+
+    expect(aiClient.summary).toHaveBeenCalledWith({ leadId: 'L1', lead });
+    expect(aiClient.risks).toHaveBeenCalledWith({ leadId: 'L1', lead });
+    expect(aiClient.nextAction).toHaveBeenCalledWith({ leadId: 'L1', lead });
+  });
+
+  it('sends a retrieved empty activity list when the activity fetch succeeded', () => {
+    facade.load('L1').subscribe();
+    expect(aiClient.summary).toHaveBeenCalledWith({ leadId: 'L1', lead, activities: [] });
+  });
+
   it('refreshes when cache is stale (NFR2 / T21)', () => {
     const stale = {
       leadId: 'L1',

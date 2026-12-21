@@ -150,11 +150,11 @@ import { SectionCardComponent } from './sections/section-card.component';
 
           <app-section-card
             title="AI summary"
-            [emptyMessage]="
-              summary()?.unavailableMessage ??
-              (summary() && !summary()!.enoughData ? 'Not enough data for an AI summary.' : null)
-            "
+            [emptyMessage]="summaryEmptyMessage()"
           >
+            @if (activityError()) {
+              <p class="gap">Activity data was missing.</p>
+            }
             @if (summary()?.enoughData) {
               <ul class="grounded">
                 @for (s of summary()!.statements; track s.text) {
@@ -173,8 +173,11 @@ import { SectionCardComponent } from './sections/section-card.component';
 
           <app-section-card
             title="Risks and gaps"
-            [emptyMessage]="risks()?.unavailableMessage ?? null"
+            [emptyMessage]="risksEmptyMessage()"
           >
+            @if (activityError()) {
+              <p class="gap">Activity data was missing.</p>
+            }
             @if (risks()?.noneFound) {
               <p class="ok">No risks or gaps were found.</p>
             } @else if (risks()) {
@@ -193,13 +196,11 @@ import { SectionCardComponent } from './sections/section-card.component';
 
           <app-section-card
             title="Next best action"
-            [emptyMessage]="
-              nextAction()?.unavailableMessage ??
-              (nextAction() && !nextAction()!.enoughData
-                ? 'Not enough data for a next best action.'
-                : null)
-            "
+            [emptyMessage]="nextActionEmptyMessage()"
           >
+            @if (activityError()) {
+              <p class="gap">Activity data was missing.</p>
+            }
             @if (nextAction()?.enoughData) {
               <p class="nba">
                 Suggested:
@@ -495,6 +496,34 @@ export class AnalysisPageComponent implements OnInit {
     }
     return this.activity()?.empty ? 'No activity yet' : null;
   };
+
+  summaryEmptyMessage = () => {
+    const summary = this.summary();
+    const base =
+      summary?.unavailableMessage ??
+      (summary && !summary.enoughData ? 'Not enough data for an AI summary.' : null);
+    return this.withMissingActivityNote(base);
+  };
+
+  risksEmptyMessage = () => this.withMissingActivityNote(this.risks()?.unavailableMessage ?? null);
+
+  nextActionEmptyMessage = () => {
+    const next = this.nextAction();
+    const base =
+      next?.unavailableMessage ??
+      (next && !next.enoughData ? 'Not enough data for a next best action.' : null);
+    return this.withMissingActivityNote(base);
+  };
+
+  private withMissingActivityNote(message: string | null): string | null {
+    if (!this.activityError()) {
+      return message;
+    }
+    if (!message) {
+      return null;
+    }
+    return `${message} Activity data was missing.`;
+  }
 
   ngOnInit(): void {
     if (!this.leadId) {

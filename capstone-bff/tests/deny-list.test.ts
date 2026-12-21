@@ -35,9 +35,30 @@ describe('AI deny-list (R22)', () => {
       activities: Array<{ description: string; Email?: string }>;
     };
     expect(stripped.Lead.Email).toBeUndefined();
+    expect(stripped.Lead.mobile).toBeUndefined();
     expect(stripped.Lead.nested).toEqual({ ok: true });
     expect(stripped.activities[0].Email).toBeUndefined();
     expect(stripped.activities[0].description).toBe('Call');
+  });
+
+  it('strips PlayClay email and phone aliases including mobile (R22 / NFR4)', () => {
+    const payload = {
+      lead_name: 'Sam',
+      mobile: '555-0101',
+      mobile_phone: '555-0102',
+      second_email: 'sam.alt@example.com',
+      email2: 'sam.two@example.com',
+      second_phone: '555-0103',
+      phone2: '555-0104',
+      userEmail: 'rep@example.com',
+      owner: [{ owner_name: 'Ada', owner_phoneNumber: '555-0199' }],
+    };
+    const stripped = stripDeniedFields(payload) as Record<string, unknown>;
+    expect(stripped).toEqual({
+      lead_name: 'Sam',
+      owner: [{ owner_name: 'Ada' }],
+    });
+    expect(payloadContainsDeniedKey(stripped)).toBe(false);
   });
 
   it('buildModelInput records missing activities (R22.AC3)', () => {
@@ -45,6 +66,12 @@ describe('AI deny-list (R22)', () => {
     expect(input.missing).toContain('activities');
     expect(input.lead.email).toBeUndefined();
     expect(input.lead.lead_name).toBe('Sam');
+  });
+
+  it('buildModelInput treats a retrieved empty activity list as present', () => {
+    const input = buildModelInput('L1', { lead_name: 'Sam' }, []);
+    expect(input.missing).not.toContain('activities');
+    expect(input.activities).toEqual([]);
   });
 
   it('buildModelInput never leaves denied keys', () => {

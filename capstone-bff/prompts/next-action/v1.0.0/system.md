@@ -13,6 +13,7 @@ Rules:
   Do not use dotted paths like lead.lead_status — use lead_status.
 - actionId must be exactly one of the four ids above (snake_case).
 - If there is not enough data to choose, set enoughData false and null out action fields.
+- If the payload `missing` list includes "activities", activity records were not retrieved. The reason must say that activity data was missing. Do not treat that as "no activity" and do not infer activity facts.
 
 Respond with JSON only (no markdown fences):
 {

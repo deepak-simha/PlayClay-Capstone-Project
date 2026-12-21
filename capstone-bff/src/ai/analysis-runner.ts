@@ -1,6 +1,7 @@
 import type { AnalysisModelInput } from './build-model-input.js';
 import { buildModelInput } from './build-model-input.js';
 import type { ConverseFn } from './bedrock-client.js';
+import { payloadContainsDeniedKey, stripDeniedFields } from './deny-list.js';
 import { buildUserPrompt, loadSystemPrompt, type AnalysisSection } from './prompts.js';
 import {
   collectSourceKeys,
@@ -45,19 +46,28 @@ export async function runAnalysisSection(
     return { status: 'unavailable', message: 'Lead data was not available for AI' };
   }
 
-  const allowedKeys = collectSourceKeys(modelInput);
+  let safeExtras: Record<string, unknown> | undefined;
   if (extras) {
-    for (const key of Object.keys(extras)) {
+    safeExtras = stripDeniedFields(extras) as Record<string, unknown>;
+    if (payloadContainsDeniedKey(safeExtras)) {
+      console.error(`[capstone-bff] ${section} extras still contained deny-listed keys`);
+      return { status: 'unavailable', message: AI_UNAVAILABLE_MESSAGE };
+    }
+  }
+
+  const allowedKeys = collectSourceKeys(modelInput);
+  if (safeExtras) {
+    for (const key of Object.keys(safeExtras)) {
       allowedKeys.add(key);
     }
     // also walk extras for nested keys (e.g. computedHints fields)
-    for (const key of collectSourceKeys(extras)) {
+    for (const key of collectSourceKeys(safeExtras)) {
       allowedKeys.add(key);
     }
   }
 
   const system = loadSystemPrompt(section);
-  const user = buildUserPrompt(section, modelInput, extras);
+  const user = buildUserPrompt(section, modelInput, safeExtras);
 
   let lastError: unknown = 'Bedrock invoke failed';
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {

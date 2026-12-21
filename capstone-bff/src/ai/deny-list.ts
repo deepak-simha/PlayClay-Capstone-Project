@@ -29,18 +29,23 @@ export function resetDenyListCache(): void {
   cached = null;
 }
 
+/**
+ * Compile deny-list patterns. Config uses PCRE-style `(?i)` prefixes from design.md;
+ * JavaScript RegExp needs the `i` flag instead of that inline group.
+ */
+export function compileDeniedPattern(pattern: string): RegExp {
+  if (pattern.startsWith('(?i)')) {
+    return new RegExp(pattern.slice(4), 'i');
+  }
+  return new RegExp(pattern);
+}
+
 function keyIsDenied(key: string, config: DenyListConfig): boolean {
   const lower = key.toLowerCase();
   if (config.deniedKeys.some((k) => k.toLowerCase() === lower)) {
     return true;
   }
-  return config.deniedKeyPatterns.some((pattern) => {
-    try {
-      return new RegExp(pattern).test(key);
-    } catch {
-      return false;
-    }
-  });
+  return config.deniedKeyPatterns.some((pattern) => compileDeniedPattern(pattern).test(key));
 }
 
 /**

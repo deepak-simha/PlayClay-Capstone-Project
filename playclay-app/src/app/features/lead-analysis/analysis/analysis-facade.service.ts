@@ -80,7 +80,7 @@ export class AnalysisFacadeService {
     const fit = this.fitService.compute(lead);
     const activity = this.activityService.compute(activities, lead.created_date);
 
-    return this.loadAiSections(leadId, lead, activities).pipe(
+    return this.loadAiSections(leadId, lead, activities, activityError).pipe(
       map(({ summary, risks, nextAction }) => {
         const entry: AnalysisCacheEntry = {
           leadId,
@@ -113,6 +113,7 @@ export class AnalysisFacadeService {
     leadId: string,
     lead: PlayClayLead,
     activities: PlayClayActivity[],
+    activityError: string | null,
   ): Observable<{
     summary: AiSummaryResult;
     risks: RisksGapsResult;
@@ -128,7 +129,9 @@ export class AnalysisFacadeService {
       );
     }
 
-    const body = { leadId, lead, activities };
+    // Failed activity fetch: omit activities so the BFF records them as missing (R22.AC3).
+    // A successful empty list stays [] and means "no activity yet".
+    const body = activityError ? { leadId, lead } : { leadId, lead, activities };
 
     return forkJoin({
       summary: this.aiClient.summary(body),
