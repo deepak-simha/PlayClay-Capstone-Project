@@ -4,40 +4,55 @@ import { Observable, catchError, map, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PlayClayErrorMapper } from '../errors/playclay-error.mapper';
 import {
+  BffLoginRequest,
+  BffLoginResponse,
+  BffSessionResponse,
   PlayClayLoginRecord,
-  PlayClayLoginRequest,
-  PlayClayLoginResponse,
 } from '../models/login.model';
 
 @Injectable({ providedIn: 'root' })
 export class PlayClayAuthApiService {
   private readonly http = inject(HttpClient);
 
-  login(userName: string, password: string, isEncrypted = false): Observable<PlayClayLoginRecord> {
-    const body: PlayClayLoginRequest = {
-      userName,
-      password: isEncrypted ? btoa(password) : password,
-      isEncrypted,
-      appName: 'PlayClay',
-      channel: 'Web',
-    };
+  private get base(): string {
+    return environment.bffBaseUrl.replace(/\/$/, '');
+  }
 
-    return this.http.post<PlayClayLoginResponse>(environment.playclayLoginUrl, body).pipe(
-      map((response) => {
-        PlayClayErrorMapper.assertSuccess(response);
-        // Login API returns cognitoToken / organizationId at the root (not records[0]).
-        const cognitoToken = response.cognitoToken;
-        const organizationId = response.organizationId;
-        if (!cognitoToken || !organizationId) {
-          throw new Error('Login succeeded but token or organizationId is missing');
-        }
-        return {
-          cognitoToken,
-          organizationId,
-          userName: response.userName ?? userName,
-        };
-      }),
-      catchError((err) => throwError(() => PlayClayErrorMapper.fromHttp(err))),
-    );
+  login(userName: string, password: string, isEncrypted = false): Observable<PlayClayLoginRecord> {
+    const body: BffLoginRequest = { userName, password, isEncrypted };
+
+    return this.http
+      .post<BffLoginResponse>(`${this.base}/v1/auth/login`, body, { withCredentials: true })
+      .pipe(
+        map((response) => {
+          if (response.status !== 'ok' || !response.organizationId) {
+            throw new Error(response.message ?? 'Sign-in failed');
+          }
+          // Guard: SPA must never receive a token (US-14.AC3)
+          if ('cognitoToken' in (response as object)) {
+            throw new Error('Unexpected token in login response');
+          }
+          return {
+            organizationId: response.organizationId,
+            userName: response.userName ?? userName,
+          };
+        }),
+        catchError((err) => throwError(() => PlayClayErrorMapper.fromHttp(err))),
+      );
+  }
+
+  logout(): Observable<void> {
+    return this.http
+      .post<{ status: string }>(`${this.base}/v1/auth/logout`, {}, { withCredentials: true })
+      .pipe(
+        map(() => undefined),
+        catchError((err) => throwError(() => PlayClayErrorMapper.fromHttp(err))),
+      );
+  }
+
+  session(): Observable<BffSessionResponse> {
+    return this.http
+      .get<BffSessionResponse>(`${this.base}/v1/auth/session`, { withCredentials: true })
+      .pipe(catchError((err) => throwError(() => PlayClayErrorMapper.fromHttp(err))));
   }
 }

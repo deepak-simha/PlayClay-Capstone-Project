@@ -1,5 +1,5 @@
 ---
-description: PlayClay capstone SDD principles P1–P25 (spec trade-offs, AI, PlayClay read-only, Bedrock Haiku 5.5)
+description: PlayClay capstone SDD principles P1–P25 (spec trade-offs, AI, PlayClay read-only, Capstone BFF + Bedrock Haiku 5.5)
 alwaysApply: true
 ---
 
@@ -11,17 +11,18 @@ Purpose: the few rules that decide trade-offs when the spec is silent. Each one 
 
 - `design.md` must follow these; any deviation is an ADR (`design.md` §12) citing the principle ID.
 - A principle changes only through a change-log entry approved by the product owner and tech lead.
-- If a principle depends on an open question (Q2–Q14), it holds in its strictest reading until answered.
+- If a principle depends on an open question, it holds in its strictest reading until answered.
 
 | Field | Value |
 |---|---|
 | Spec ID | `SPEC-playclay-lead-screens` |
 | Intent | `intent.md` (Approved) |
-| Requirements | `requirements.md` v2.4 (Approved, 2026-12-17) |
-| Stories | `US-01` to `US-13` (epics E0–E4; E0 = enablers) |
+| Requirements | `requirements.md` v2.11 (2026-12-21) |
+| Design | `design.md` v3.5 (ADR-13 + AI validator + brand UI; Q18 BFF host open) |
+| Stories | `US-01` to `US-14` (epics E0–E4; E0 = enablers) |
 | Status | Approved |
-| Version | 0.8 |
-| Last updated | 2026-12-17 |
+| Version | 0.10 |
+| Last updated | 2026-12-21 |
 
 ## The one-line test
 
@@ -55,7 +56,7 @@ AI may state only facts present in the lead and activity data retrieved for that
 Snapshot, Fit and Activity are always computed in code with versioned rules—never the model. Only AI summary, Risks and gaps, and Next best action use AI. *(intent: Section 7–8; requirements NFR10, R-AI4)*
 
 **P8. Minimum necessary model input.**
-All retrieved lead and activity fields for that lead may be sent to the model **except gender, email and phone** (Q13 deny-list). If an activity or lead fetch fails, the model is given only what was retrieved and the UI states what was missing—no inference to paper over API gaps. *(intent: Constraints; requirements R22, NFR4; `design.md` §5.5)*
+All retrieved lead and activity fields for that lead may be sent to the model **except gender, email and phone** (Q13 deny-list). The Capstone BFF enforces the deny-list before Bedrock. If an activity or lead fetch fails, the model is given only what was retrieved and the UI states what was missing—no inference to paper over API gaps. *(intent: Constraints; requirements R22, NFR4; `design.md` §5.5)*
 
 **P9. The rep owns the next step.**
 The system suggests one action from a fixed list with a cited reason; the rep accepts or dismisses, and every decision is recorded with **leadId, decision, suggestedActionId, decidedAt, userName** (Q7, `design.md` §5.4). Accepting does not change lead data in PlayClay. *(intent: Section 7–8, baseline R6; requirements R18, R19, NFR8)*
@@ -65,14 +66,14 @@ Analysis is served from a cache so Lead Analysis loads within three seconds (**p
 
 ## 3. Privacy and security principles
 
-**P11. Lead data stays in the approved environment.**
-The three AI sections use **Amazon Bedrock** — **Claude Haiku 5.5** (`global.anthropic.claude-haiku-5-5` or sponsor-chosen geo profile) — from the **Angular app** via `BedrockLlmService`, with **temporary AWS credentials** from a staging **Cognito identity pool** (no long-lived keys in git or logs; see `design.md` §7, ADR-9, ADR-11). Sponsor must treat Bedrock and the configured AWS account/region as within the **staging/training approved environment** (intent baseline R4, NFR4). No other lead personal data is sent outside that boundary. Model input follows intent §11 (minimal fields; never gender, email or phone). *(intent: Constraints §11; requirements NFR3, NFR4; Q14, Q17)*
+**P11. Lead data stays in the approved environment; Bedrock only via the Capstone BFF.**
+The three AI sections use **Amazon Bedrock** — **Claude Haiku 5.5** (`global.anthropic.claude-haiku-5-5`) — invoked **only** by the **Node.js Capstone BFF** (`design.md` §7, ADR-9, ADR-13). AWS **access key and secret** (or an IAM role) live in the BFF environment / secret store only—never in the Angular bundle, browser, or git (NFR3, R-AI6). The Angular app does **not** call Bedrock Runtime and does **not** use Cognito identity-pool credentials for AWS. Sponsor must treat Bedrock and the configured AWS account/region as within the **staging/training approved environment** (intent baseline R4, NFR4). No other lead personal data is sent outside that boundary. Model input follows intent §11 (never gender, email or phone). *(intent: Constraints §11; requirements NFR3, NFR4, R-AI6; Q14)*
 
-**P12. APIs only—no side doors or enrichment.**
-Lead data comes only from the Lead Information API; activities only from the Activities API, always with the rep's authorisation token. The app does not read PlayClay's database directly and does not add information from web or third-party enrichment. *(intent: Data flow, Non-goals, baseline R12; requirements NFR5, R22.AC1)*
+**P12. PlayClay APIs only—via the Capstone BFF; no side doors or enrichment.**
+Lead data comes only from the Lead Information API; activities only from the Activities API. The **browser calls only the Capstone BFF**; the BFF calls PlayClay server-to-server with the rep's authorisation token (R23). The system does not read PlayClay's database directly and does not add information from web or third-party enrichment. *(intent: Data flow, Non-goals, baseline R12; requirements NFR5, R22.AC1, R23)*
 
-**P13. Authentication is PlayClay's; sessions end cleanly.**
-Reps sign in with their own PlayClay user name and password via the Authentication Service; passwords are not stored. The PlayClay `cognitoToken` is kept in **application memory only** until sign-out or tab close—not in persistent browser storage (`design.md` ADR-10). Expired or invalid tokens return the rep to sign-in; sign-out clears memory. Every rep sees the organisation's leads as the Lead Information API returns them. *(intent: Data flow, Access; requirements R1–R4, R5; Q15)*
+**P13. Authentication is PlayClay's; the session is HttpOnly on the BFF.**
+Reps sign in with their own PlayClay user name and password; the Capstone BFF calls the Authentication Service; passwords are not stored. The PlayClay `cognitoToken` is held **only in the BFF server session** and associated with the browser via an **HttpOnly** (Secure on HTTPS) session cookie—not in Angular application memory, `localStorage`, `sessionStorage`, or IndexedDB (`design.md` ADR-13; requirements NFR3, US-14.AC3). Expired or invalid sessions return the rep to sign-in; sign-out clears the BFF session and cookie. Every rep sees the organisation's leads as the Lead Information API returns them (via the BFF). *(intent: Data flow, Access; requirements R1–R4, R5, R23)*
 
 **P14. Read-only toward PlayClay.**
 The app is a mirror for preparation: no create, update or delete of lead or activity data through the APIs. Staging/training deployment only—no production rollout to PlayClay users in v1. *(intent: Non-goals, Constraints; requirements R9, NFR9)*
@@ -83,16 +84,16 @@ The app is a mirror for preparation: no create, update or delete of lead or acti
 Snapshot tiles, ICP fit scoring, activity timeline and trends, data completeness, and stalled-engagement checks use fixed, versioned rules and tests. Only the three AI sections call the model. *(follows P5, P7; requirements R12–R15, NFR10)*
 
 **P16. Validate AI output against the grounding contract before display.**
-Model output must respect word limits, the fixed action list (Q4: four `actionId`s in `next-actions.json`), per-statement source links, and "not enough data" behaviour. Invalid output is rejected—show a safe failure in that section rather than unvalidated text. *(requirements R16–R18, R-AI1, R-AI5)*
+Model output must respect word limits, the fixed action list (Q4: four `actionId`s in `next-actions.json`), per-statement source links, and "not enough data" behaviour. Unlinked summary/risk claims are soft-dropped; a summary whose grounded text exceeds **120 words is hard-rejected (no truncate)**; next-action with unknown `actionId` or unlinked reason is hard-rejected. Invalid/hard-failed output → safe **unavailable** in that section — never silent local-rule text when AI is enabled. *(requirements R16–R18, R-AI1, R-AI5; design.md §7)*
 
 **P17. Performance and freshness are requirements, not aspirations.**
 Lead Analysis load using cache: **p95 ≤ 3 seconds** (Q2). Analysis refresh after data change: within **15 minutes** (Q2). *(requirements NFR1, NFR2)*
 
-**P18. Standalone app, bounded scope.**
-PlayClay itself is not modified. Stretch goals do not ship without intent and requirements updates. *(intent: Scope; requirements section 8, Q11)*
+**P18. Standalone capstone (SPA + Capstone BFF), bounded scope.**
+PlayClay itself is not modified. The Capstone BFF is part of this product for session, PlayClay proxy, and Bedrock—not a change to PlayClay. Stretch goals do not ship without intent and requirements updates. *(intent: Scope; requirements section 8, Q11; design ADR-13)*
 
 **P19. No real lead or credential data in the repo.**
-No production user names, passwords, tokens, or real lead payloads in code, tests, fixtures, prompts in git, or evaluation sets. Use synthetic or generated test data with documented seeds. *(requirements NFR3; design/tasks DoD)*
+No production user names, passwords, tokens, AWS keys, or real lead payloads in code, tests, fixtures, prompts in git, or evaluation sets. Use synthetic or generated test data with documented seeds; BFF secrets stay in `.env` / host secret stores. *(requirements NFR3; design/tasks DoD)*
 
 ## 5. Delivery and quality principles
 
@@ -100,7 +101,7 @@ No production user names, passwords, tokens, or real lead payloads in code, test
 intent (G1, approved) → requirements (G2, approved) → design (G3) → tasks (G4 per PR). Gaps found in build flow back to the spec and re-approval.
 
 **P21. Open questions block what they block, and nothing else.**
-Q2–Q17 (see `design.md` §14); do not silently guess answers into production behaviour.
+See `design.md` §14 (e.g. Q9, Q18, Q19). Do not silently guess answers into production behaviour. Cancelled/superseded items (Q15–Q17 browser token / Cognito Bedrock / browser→PlayClay CORS) must not be reintroduced without a new ADR.
 
 **P22. Testable or it isn't a requirement.**
 EARS + Given/When/Then including edge cases; tests trace to acceptance criteria.
@@ -134,3 +135,5 @@ Success measures from intent (M1–M6) without violating P11.
 | 0.6 | 2026-12-17 | Capstone team | Q7 resolved: P9 audit payload §5.4 |
 | 0.7 | 2026-12-17 | Capstone team | Q13: P8 deny-list gender/email/phone only |
 | 0.8 | 2026-12-17 | Capstone team | Stories include E0 enablers US-11–US-13 (requirements v2.4) |
+| 0.9 | 2026-12-20 | Capstone team | **Full Capstone BFF (ADR-13):** P11 Bedrock via BFF + AWS keys on server; P12/P13 SPA→BFF only + HttpOnly session; P18/P19/P21 sync; requirements v2.7 / design v3.1 |
+| 0.10 | 2026-12-21 | Capstone team | P16: soft-drop unlinked; hard-fail summary >120; strict next-action; no local-AI fallback; requirements v2.8 / design v3.2 |

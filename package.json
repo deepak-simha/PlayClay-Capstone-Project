@@ -1,0 +1,12 @@
+{
+  "name": "playclay-capstone-project",
+  "private": true,
+  "description": "PlayClay Lead screens Capstone — SPA + BFF orchestration scripts",
+  "scripts": {
+    "security:scan": "node scripts/security-scan.mjs",
+    "nfr1:perf": "node scripts/nfr1-perf.mjs",
+    "test:bff": "npm --prefix capstone-bff test",
+    "test:spa": "npm --prefix playclay-app run test:ci",
+    "e2e": "npm --prefix playclay-app run e2e"
+  }
+}

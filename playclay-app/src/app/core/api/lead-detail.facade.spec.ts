@@ -15,9 +15,8 @@ describe('LeadDetailFacade', () => {
   beforeEach(() => {
     leadsApi = jasmine.createSpyObj('LeadApiService', ['getById']);
     activitiesApi = jasmine.createSpyObj('ActivityApiService', ['list']);
-    auth = jasmine.createSpyObj('AuthService', ['getOrganizationId', 'getToken']);
-    auth.getOrganizationId.and.returnValue('org-1');
-    auth.getToken.and.returnValue('tok');
+    auth = jasmine.createSpyObj('AuthService', ['isSignedIn']);
+    auth.isSignedIn.and.returnValue(true);
 
     TestBed.configureTestingModule({
       providers: [
@@ -49,6 +48,8 @@ describe('LeadDetailFacade', () => {
     let result: unknown;
     facade.load('6b215a4a01d08a0002fa377e').subscribe((r) => (result = r));
 
+    expect(leadsApi.getById).toHaveBeenCalledWith('6b215a4a01d08a0002fa377e');
+    expect(activitiesApi.list).toHaveBeenCalledWith('6b215a4a01d08a0002fa377e');
     expect(result).toEqual(
       jasmine.objectContaining({
         lead: jasmine.objectContaining({ lead_name: 'Sam Draft' }),

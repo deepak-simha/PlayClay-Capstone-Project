@@ -1,0 +1,9 @@
+{
+  "version": "1.2",
+  "modelId": "anthropic.claude-haiku-5-5",
+  "inferenceRouting": "global",
+  "inferenceProfileId": "global.anthropic.claude-haiku-5-5",
+  "maxTokens": 1024,
+  "anthropicVersion": "bedrock-2023-05-31",
+  "notes": "Q14: Haiku 5.5 allowed in approved staging. Inference routing locked to Global per sponsor (2026-12-18)."
+}

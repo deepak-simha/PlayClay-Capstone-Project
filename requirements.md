@@ -19,11 +19,11 @@ Rules:
 | Business analyst (owner) | Madhuri Yedida |
 | Product owner | Abdul Khadar Md |
 | Status | Approved |
-| Version | 2.5 |
-| Last updated | 2026-12-18 |
+| Version | 2.11 |
+| Last updated | 2026-12-21 |
 
 ## 1. Summary
-A standalone **Angular 19** web app (separate from PlayClay, no custom backend) lets a sales rep sign in with their own PlayClay account, pick a lead from the Leads page, open its read-only Lead Details and select **Analyse lead**. The app calls **PlayClay APIs** directly from the browser. The Lead Analysis page shows six sections (Snapshot, Fit, Activity, AI summary, Risks and gaps, Next best action) so the rep can prepare for a first call in one place. Every statement is computed from PlayClay data or linked to its source, and missing data is stated, not guessed. The three AI sections use **Amazon Bedrock — Claude Haiku 5.5** in the **approved staging/training environment** only (intent §11, baseline R4, `design.md` §7); gender, email and phone are never sent to the model.
+A standalone **Angular 19** web app (separate from PlayClay) lets a sales rep sign in with their own PlayClay account, pick a lead from the Leads page, open its read-only Lead Details and select **Analyse lead**. The browser talks **only** to a **Node.js Capstone BFF** (backend-for-frontend). That BFF calls **PlayClay** Login, Leads and Activity APIs server-side and holds the PlayClay authorisation token in an **HttpOnly session cookie** (not readable by JavaScript). The Lead Analysis page shows six sections (Snapshot, Fit, Activity, AI summary, Risks and gaps, Next best action) so the rep can prepare for a first call in one place. Every statement is computed from PlayClay data or linked to its source, and missing data is stated, not guessed. The three AI sections use **Amazon Bedrock — Claude Haiku 5.5** via the same BFF in the **approved staging/training environment** (intent §11, baseline R4). AWS access keys and secrets stay on the BFF only. Gender, email and phone are never sent to the model.
 
 **UI visuals (Leads and Lead Details):** Approved mockups live under `design/UI/` and are specified in **section 2.1** and in `design.md` §6.3–6.4. Layout and labels follow those mockups except where **read-only** scope (section 8, R9) removes controls that change PlayClay data.
 
@@ -32,13 +32,14 @@ A standalone **Angular 19** web app (separate from PlayClay, no custom backend) 
 |---|---|
 | Rep | Sales rep, the primary user. Sales managers use the same pages; there is no separate manager view in v1. |
 | Authentication Service | PlayClay Login service (QA: `POST …/playclay/login/v1`). Returns `cognitoToken` and `organizationId`. See `API_docs/QA_PlayClay_Login_Service.docx`. |
-| Authorisation token | `cognitoToken` from the Login service, sent on Lead and Activity requests from the Angular app. Held in **application memory only** until sign-out or tab close—not in persistent browser storage (NFR3, `design.md` ADR-10). |
-| Lead Information API | PlayClay Leads service — `GET …/dev/playclay/leads` for list and single-lead detail. See `API_docs/PlayClay_Leads_List_API_Service.docx` and `PlayClay_Lead_Details_Service.docx`. |
-| Activities API | PlayClay Activity service — `GET …/dev/playclay/activity`. See `API_docs/PlayClay_Activity_Service.docx`. |
-| Organization ID | `organizationId` from login; required as `orgId` on lead and activity calls. |
+| Authorisation token | PlayClay `cognitoToken` from the Login service. Used by the **Capstone BFF** when calling PlayClay Leads and Activity. Held in a **server-side session** and exposed to the browser only as an **HttpOnly, Secure, SameSite** cookie—not in JavaScript, `localStorage`, or the Angular bundle (NFR3, R23). |
+| Lead Information API | PlayClay Leads service — `GET …/dev/playclay/leads` for list and single-lead detail. See `API_docs/PlayClay_Leads_List_API_Service.docx` and `PlayClay_Lead_Details_Service.docx`. Called **only** by the Capstone BFF. |
+| Activities API | PlayClay Activity service — `GET …/dev/playclay/activity`. See `API_docs/PlayClay_Activity_Service.docx`. Called **only** by the Capstone BFF. |
+| Organization ID | `organizationId` from login; required as `orgId` on lead and activity calls; stored in the BFF session with the token. |
 | PlayClay business status | `statusCode` in response body; `1000` means success (HTTP may still be 200). |
-| Approved environment | Staging/training deployment boundary for the capstone app and its AI model (intent §11; baseline R4). No production rollout to PlayClay users. |
-| AI model | **Amazon Bedrock — Claude Haiku 5.5** (inference profile `global.anthropic.claude-haiku-5-5`; Global routing; region `us-east-1`). Used only for AI summary, Risks and gaps, and Next best action (`design.md` §7, ADR-9). |
+| Approved environment | Staging/training deployment boundary for the Angular app, the **Capstone BFF**, PlayClay staging APIs, and sponsor-approved **Amazon Bedrock** in the staging AWS account/region (intent §11; baseline R4). No production rollout to PlayClay users. |
+| Capstone BFF | Capstone **Node.js** backend-for-frontend. The **only** server the Angular app calls. Proxies PlayClay Login / Leads / Activity; manages the session cookie; strips the AI deny-list; calls Bedrock; validates grounded AI output. Holds AWS credentials and the PlayClay token **server-side only**. |
+| AI model | **Amazon Bedrock — Claude Haiku 5.5** (inference profile `global.anthropic.claude-haiku-5-5`; Global routing; region `us-east-1`). Used only for AI summary, Risks and gaps, and Next best action; invoked **only** by the Capstone BFF. |
 | Cached analysis | Browser storage (IndexedDB or `localStorage`) per lead; not PlayClay or a server database (`design.md` §5). |
 | ICP | Ideal Customer Profile. Fit is matched against it, field by field. |
 | ICP rules version | The version number of the fixed rules used to compute Fit. |
@@ -56,7 +57,7 @@ A standalone **Angular 19** web app (separate from PlayClay, no custom backend) 
 | Leads (list) | [`design/UI/LeadList (1).png`](design/UI/LeadList%20(1).png) | R5–R7, R9 |
 | Lead Details | [`design/UI/LeadDetails (1).png`](design/UI/LeadDetails%20(1).png) | R8–R10, R9 |
 
-Detailed layout, component list, and mockup deviations (for example omitted **Create Lead** / **Edit** controls) are in `design.md` §6.3–6.4.
+Detailed layout, component list, and mockup deviations (for example omitted **Create Lead** / **Edit** controls) are in `design.md` §6.3–6.4. Shared chrome (branded header, sign-out, design tokens) is specified in `design.md` §6.4.1; Sign-in and Lead Analysis follow the same visual system without separate mockup files.
 
 ## 2.2 PlayClay API documentation
 
@@ -70,14 +71,15 @@ Detailed layout, component list, and mockup deviations (for example omitted **Cr
 
 Field names, query parameters, and UI mapping tables are summarised in `design.md` §6.2.
 
-**Browser access (Q16):** PlayClay API owners will enable CORS so the capstone app origin (local dev + staging URL) can call Login, Leads, and Activity from the browser. Exact origins are recorded at deploy time in `design.md` §6.2.1.
+**Network (Q16 superseded for browser→PlayClay):** The Angular app does **not** call PlayClay from the browser. The **Capstone BFF** calls PlayClay server-to-server (no browser CORS to PlayClay required). The SPA needs CORS (or same-site proxy) only to the **BFF** origin. Exact SPA↔BFF origins are recorded in `design.md`.
 
 ## 3. Epics and user stories
 | Epic | Story ID | As a… | I want… | So that… | Requirements |
 |---|---|---|---|---|---|
-| E0 Platform (enabler) | `US-11` | Delivery team | a runnable Angular 19 app that builds and deploys to staging/training only | product stories can ship through CI without a custom backend | NFR9 |
-| E0 Platform (enabler) | `US-12` | Delivery team | typed PlayClay Login, Leads and Activity clients with API error mapping | every product page can call PlayClay from the browser safely | NFR5 (supports R1–R8, R14) |
+| E0 Platform (enabler) | `US-11` | Delivery team | a runnable Angular 19 app that builds and deploys to staging/training only | product stories can ship through CI for the SPA | NFR9 |
+| E0 Platform (enabler) | `US-12` | Delivery team | typed Capstone BFF clients for auth, leads and activity with error mapping | every product page can load PlayClay data via the BFF safely | NFR5, R23 (supports R1–R8, R14) |
 | E0 Platform (enabler) | `US-13` | Delivery team | automated security/quality gates and an end-to-end smoke path | PRs prove NFR3/NFR4/P19 and the critical journey before merge | NFR3, NFR4, P19; smoke R1–R11, R21 |
+| E0 Platform (enabler) | `US-14` | Delivery team | a Node.js Capstone BFF that proxies PlayClay and calls Bedrock with server-side credentials | the SPA never holds PlayClay tokens or AWS keys | NFR3, NFR4, R23, R-AI4, R-AI6 |
 | E1 Sign-in | `US-01` | Rep | to sign in with my own PlayClay user name and password | I can see the leads I am allowed to see | R1, R2 |
 | E1 Sign-in | `US-02` | Rep | an expired session to return me to sign-in, and to be able to sign out | my access ends when it should | R3, R4 |
 | E2 Leads | `US-03` | Rep | to see my organisation's leads in a list | I can find a lead quickly | R5, R7 |
@@ -85,13 +87,13 @@ Field names, query parameters, and UI mapping tables are summarised in `design.m
 | E3 Lead Details | `US-05` | Rep | to see the lead's full record, read-only | I have all lead information in one place | R8, R9 |
 | E3 Lead Details | `US-06` | Rep | an **Analyse lead** button on Lead Details | I can open the analysis for that lead | R10 |
 | E4 Lead Analysis | `US-07` | Rep | to see the lead's snapshot, ICP fit and activity | I know who the lead is, how well they fit and what they have done | R11, R12, R13, R14, R15, R20 |
-| E4 Lead Analysis | `US-08` | Rep | an AI summary, risks and gaps, grounded in the lead's data | I can trust and check what I read before the first call | R16, R17 |
-| E4 Lead Analysis | `US-09` | Rep | a suggested next best action that I can accept or dismiss | I know what to do next and stay in control | R18, R19, R22 |
+| E4 Lead Analysis | `US-08` | Rep | an AI summary, risks and gaps, grounded in the lead's data | I can trust and check what I read before the first call | R16, R17, R-AI6 |
+| E4 Lead Analysis | `US-09` | Rep | a suggested next best action that I can accept or dismiss | I know what to do next and stay in control | R18, R19, R22, R-AI6 |
 | E4 Lead Analysis | `US-10` | Rep | each section to load on its own and say when it has no data | one missing section does not block the others | R21 |
 
 ### 3.1 Enabler stories (E0) — acceptance
 
-E0 stories are **not** new product outcomes for the rep. They exist so every PR can cite a `US-xx` when gatekeepers require it. They introduce **no new functional R#**; verification is via the NFRs (and smoke criteria) in the table above.
+E0 stories are **not** new product outcomes for the rep. They exist so every PR can cite a `US-xx` when gatekeepers require it. US-11 and US-13 introduce **no new functional R#** beyond NFRs/smoke. **US-12** / **US-14** are verified via **R23**, **R-AI6**, NFR3, and NFR4.
 
 ```gherkin
 US-11.AC1
@@ -102,9 +104,9 @@ And there is no production PlayClay user deployment target (NFR9)
 
 US-12.AC1
 Given documented PlayClay Login, Leads and Activity contracts in API_docs/
-When the app services call those APIs
-Then envelopes with statusCode 1000 are parsed to typed records
-And non-success responses expose statusDescription for the UI (NFR5, design §5.3)
+When the Capstone BFF proxies those APIs and the SPA calls the BFF
+Then envelopes with statusCode 1000 are parsed to typed records for the UI
+And non-success responses expose statusDescription for the UI (NFR5, R23, design §5.3)
 
 US-13.AC1
 Given a pull request that touches application code
@@ -115,6 +117,25 @@ US-13.AC2
 Given staging or a mocked environment
 When the e2e smoke suite runs
 Then sign-in → Leads → Lead Details → Lead Analysis completes without blocking errors on the happy path
+
+US-14.AC1
+Given AWS credentials and PlayClay session state are configured only on the Capstone BFF (not in the Angular bundle or git)
+When the rep signs in or loads leads, details, or AI sections
+Then the browser calls only the Capstone BFF (R23)
+And Bedrock is invoked only by the BFF (R-AI6, NFR3)
+And gender, email and phone are absent from the model input (NFR4, R22)
+
+US-14.AC2  (edge case)
+Given the Capstone BFF is unavailable or returns an error for an AI section
+When the rep opens Lead Analysis
+Then each affected AI section shows a failure or empty message in that section only
+And Snapshot, Fit and Activity still render when their data is already available (R21, P5)
+
+US-14.AC3
+Given a successful sign-in through the BFF
+When JavaScript in the Angular app is inspected
+Then the PlayClay cognitoToken is not present in application memory, localStorage, sessionStorage, or IndexedDB (NFR3)
+And the session is carried by an HttpOnly cookie
 ```
 
 ## 4. Functional requirements
@@ -148,7 +169,7 @@ Then no sign-in is completed
 And the rep is told which input is missing
 ```
 
-**Notes / examples:** Passwords are not stored (NFR3). Login request/response shape: `API_docs/QA_PlayClay_Login_Service.docx` (`userName`, password per service rules, `appName` **PlayClay**, `channel` **Web**). On success `AuthService` stores `cognitoToken` and `organizationId` in memory only.
+**Notes / examples:** Passwords are not stored (NFR3). The Angular app posts credentials to the **Capstone BFF**; the BFF calls PlayClay Login (`API_docs/QA_PlayClay_Login_Service.docx`: `userName`, password per service rules, `appName` **PlayClay**, `channel` **Web**). On success the BFF stores `cognitoToken` and `organizationId` in the **server session** and sets an **HttpOnly** session cookie for the SPA (R23, NFR3).
 
 ---
 
@@ -707,7 +728,7 @@ Then the section says there is not enough data
 And it does not infer missing facts
 ```
 
-**Notes / examples:** **120-word** maximum is confirmed (Q2).
+**Notes / examples:** **120-word** maximum is confirmed (Q2). Model call goes through the Capstone BFF (R-AI6), not Bedrock from the browser. **Enforcement:** the BFF prompt requests ≤120 words; the BFF `AiOutputValidator` **hard-rejects** a summary whose grounded text exceeds 120 words (no silent truncate). Unlinked statements are **soft-dropped** (R16.AC2 / R-AI5); if none remain, show "not enough data" (R16.AC3). Bedrock or hard-validation failure → that section unavailable — do **not** substitute local rule-generated summary when AI is enabled.
 
 ---
 
@@ -754,7 +775,7 @@ When the Risks and gaps section is shown
 Then no email+phone duplicate heuristic is applied
 ```
 
-**Notes / examples:** **Duplicates (Q3):** if `is_duplicate` is on the record, use it. Otherwise, when the lead has both email and phone, flag **possible duplicate** if another organisation lead has the **same normalised email and phone** (see `design.md` §5.2, `DuplicateCheckService`). Stalled threshold **7 days** (Q2).
+**Notes / examples:** **Duplicates (Q3):** if `is_duplicate` is on the record, use it. Otherwise, when the lead has both email and phone, flag **possible duplicate** if another organisation lead has the **same normalised email and phone** (see `design.md` §5.2, `DuplicateCheckService`). Stalled threshold **7 days** (Q2). **AI path:** unlinked risk items are soft-dropped by the BFF validator; if none remain, show "no risks or gaps were found". Hard Bedrock/validation failure → section unavailable (not a local-rule substitute when AI is enabled).
 
 ---
 
@@ -786,7 +807,7 @@ Then the section says there is not enough data
 And no step is invented outside the fixed list
 ```
 
-**Notes / examples:** Fixed list (Q4): `schedule_first_call`, `send_follow_up_email`, `qualify_gather_fields`, `mark_low_priority_nurture` — labels in `design.md` §5.2 / `next-actions.json`. Follow-up email is a **category only** (no draft body).
+**Notes / examples:** Fixed list (Q4): `schedule_first_call`, `send_follow_up_email`, `qualify_gather_fields`, `mark_low_priority_nurture` — labels in `design.md` §5.2 / `next-actions.json`. Follow-up email is a **category only** (no draft body). **Enforcement:** BFF validates `actionId` ∈ Q4 and that `reason.sourceRefs` resolve to payload fields (dotted keys normalized). Invalid `actionId` or unlinked reason → section **unavailable** (hard fail). Model `enoughData: false` → "not enough data" (R18.AC2). When AI is enabled, do **not** substitute the local rule `NextActionService` for a failed Bedrock call.
 
 ---
 
@@ -933,18 +954,57 @@ Then those keys are absent from the model payload (Q13 deny-list)
 
 ---
 
+### R23 — Capstone BFF is the only browser API
+| Field | Value |
+|---|---|
+| Story | `US-12`, `US-14` |
+| Priority | Must |
+| Traces to | NFR3, NFR5 · Intent constraints (approved environment) |
+
+**Requirement (EARS)**
+```
+WHEN the Angular app needs PlayClay login, lead, or activity data, or needs a Bedrock-backed AI section
+THE SYSTEM SHALL perform that call only through the Capstone BFF.
+THE SYSTEM SHALL NOT call PlayClay Login, Leads, or Activity APIs, or Amazon Bedrock Runtime, directly from the browser.
+```
+
+**Acceptance criteria**
+```gherkin
+R23.AC1
+Given a signed-in or signing-in rep using the Angular app
+When network traffic from the browser is observed
+Then requests for auth, leads, activity, and AI sections go only to the Capstone BFF origin
+And there are no browser requests to PlayClay Login/Leads/Activity hostnames or to Bedrock Runtime
+
+R23.AC2
+Given a successful sign-in
+When the Capstone BFF calls PlayClay Leads or Activity
+Then it attaches the PlayClay cognitoToken from the server session
+And the Angular app does not supply that token in JavaScript (NFR3)
+
+R23.AC3  (edge case)
+Given the Capstone BFF session cookie is missing or invalid
+When the rep opens a protected page or API route
+Then the rep is returned to sign-in (R3)
+And no lead or activity payload is returned to the browser
+```
+
+**Notes / examples:** Local (current supported end-to-end path): SPA `http://localhost:4200` → BFF `http://localhost:3000` (credentials: `include`). Staging SPA may deploy to GitHub Pages (NFR9), but the **Capstone BFF staging host is not decided (Q18)** — there is **no BFF CD** until that host is chosen; Pages alone does not provide a working BFF. PlayClay and AWS endpoints are configured only on the BFF.
+
+---
+
 ## 5. Non-functional requirements
 | ID | Category | Requirement (EARS) | Measure / threshold | Verified by |
 |---|---|---|---|---|
 | NFR1 | Performance | WHEN a rep opens the Lead Analysis page THE SYSTEM SHALL load it using the cached analysis. (Intent baseline R8) | **p95** page load **≤ 3 seconds** with warm cache (Q2/Q8 confirmed) | Load test / perf script |
 | NFR2 | Freshness | WHEN a lead or its activities change THE SYSTEM SHALL update the analysis. (Intent baseline R7) | Updated within **15 minutes** of the change (Q2 confirmed) | Automated test with a changed lead and activity |
-| NFR3 | Security | THE SYSTEM SHALL NOT store the user name or password. THE SYSTEM SHALL NOT place a user name, password, or PlayClay authorisation token in source code, **persistent** browser storage (localStorage, sessionStorage, IndexedDB), or logs. A PlayClay token may be held in **application memory only** for the signed-in session until sign-out or tab close (`design.md` ADR-10). AWS access uses **temporary** credentials from a Cognito identity pool—not static access keys in the client bundle (ADR-11). | 0 passwords; 0 tokens in code, persistent storage, or logs; no long-lived AWS keys in repo | SAST, secret scan, review |
-| NFR4 | Privacy | THE SYSTEM SHALL NOT send lead personal data to services outside the **approved environment** (PlayClay staging APIs and sponsor-approved **Amazon Bedrock** in the staging AWS account/region). THE SYSTEM SHALL NOT send gender, email or phone to the AI model; other retrieved lead/activity fields for that lead may be sent (Q13). (Intent baseline R4) | 0 outbound AI/lead payloads outside approved endpoints; 0 gender/email/phone in Bedrock request bodies | Automated check in CI |
-| NFR5 | Data access | THE SYSTEM SHALL retrieve lead data only from the Lead Information API and activity data only from the Activities API, and SHALL NOT read PlayClay's database directly. (Intent baseline R12) | 0 other data sources | Code review, network test |
+| NFR3 | Security | THE SYSTEM SHALL NOT store the user name or password. THE SYSTEM SHALL NOT place a user name, password, or PlayClay authorisation token in source code, Angular application memory, or browser storage (localStorage, sessionStorage, IndexedDB), or logs. The PlayClay token SHALL be held only in the **Capstone BFF** server session and SHALL be associated with the browser only via an **HttpOnly** (and Secure in HTTPS) session cookie. THE SYSTEM SHALL NOT place AWS access keys, secret keys, or Bedrock credentials in the Angular client bundle, browser storage, or git; AWS credentials SHALL exist only in the Capstone BFF environment or secret store (local `.env` gitignored; host secrets in staging). | 0 passwords; 0 PlayClay tokens readable by JS; 0 AWS keys in SPA/repo | SAST, secret scan, cookie flags review, network review |
+| NFR4 | Privacy | THE SYSTEM SHALL NOT send lead personal data to services outside the **approved environment** (PlayClay staging APIs, the **Capstone BFF**, and sponsor-approved **Amazon Bedrock** in the staging AWS account/region). THE SYSTEM SHALL NOT send gender, email or phone to the AI model; other retrieved lead/activity fields for that lead may be sent (Q13). (Intent baseline R4) | 0 outbound AI/lead payloads outside approved endpoints; 0 gender/email/phone in Bedrock request bodies | Automated check in CI |
+| NFR5 | Data access | THE SYSTEM SHALL retrieve lead data only from the Lead Information API and activity data only from the Activities API (via the Capstone BFF), and SHALL NOT read PlayClay's database directly. (Intent baseline R12) | 0 other data sources; 0 browser→PlayClay calls | Code review, network test |
 | NFR6 | Availability | Not specified in intent.md. | To be defined (see Q9) | To be defined |
 | NFR7 | Accessibility | Not specified in intent.md. | To be defined (see Q9) | To be defined |
 | NFR8 | Observability / audit | THE SYSTEM SHALL record every Accept and Dismiss decision (see R19). | Every decision recorded | Test of R19 |
-| NFR9 | Delivery | THE SYSTEM SHALL build and deploy automatically from its own GitHub repository through its own CI/CD pipeline, to the staging/training environment only. | No production deployment | Pipeline review |
+| NFR9 | Delivery | THE SYSTEM SHALL build and deploy automatically from its own GitHub repository through its own CI/CD pipeline, to the staging/training environment only. For v1, **SPA CD** (e.g. GitHub Pages) is in scope; **Capstone BFF CD** waits on an agreed staging host (**Q18**). | No production deployment; SPA pipeline present; BFF host TBD | Pipeline review |
 | NFR10 | Determinism | THE SYSTEM SHALL compute Snapshot, Fit and Activity by fixed rules in code, each with a version number, and SHALL NOT use AI for them. (Intent baseline R2) | 0 AI calls in these three sections | Code review, unit tests |
 
 ## 6. AI behaviour requirements (if the feature contains AI)
@@ -954,9 +1014,10 @@ Then those keys are absent from the model payload (Q13 deny-list)
 | R-AI2 | IF source data is insufficient THEN THE SYSTEM SHALL say so and SHALL NOT infer missing facts. | Empty-data test cases |
 | R-AI3 | WHEN AI suggests a next best action THE SYSTEM SHALL let the rep accept or dismiss it and SHALL log the decision. | Decision is stored (see R19) |
 | R-AI4 | THE SYSTEM SHALL use AI only for the AI summary, Risks and gaps, and Next best action sections. | No AI call in Snapshot, Fit or Activity |
-| R-AI5 | IF a statement cannot be linked to its source THEN THE SYSTEM SHALL NOT show it. | Unlinked statements absent from output |
+| R-AI5 | IF a statement cannot be linked to its source THEN THE SYSTEM SHALL NOT show it. | Unlinked statements/risks soft-dropped; next-action unlinked reason → hard unavailable |
+| R-AI6 | WHEN an AI section needs the model THE SYSTEM SHALL invoke **Amazon Bedrock** only through the **Capstone BFF**; the Angular app SHALL NOT call Bedrock Runtime directly and SHALL NOT hold AWS credentials. | Network/code review: 0 Bedrock calls from the SPA; credentials only on the BFF |
 
-<!-- R-AI4 (model/prompt version per AI output) excluded: Q10 resolved — not required; prompts/model versioned in repo only (`design.md` §7, Q10). -->
+<!-- Q10: no per-AI-output model/prompt version logging. Former browser PlayClay token (ADR-10) and Cognito identity pool Bedrock (ADR-11/Q17) are **superseded** by full Capstone BFF (R23, R-AI6, requirements v2.7). Former Q16 browser→PlayClay CORS is not required. -->
 
 ## 7. EARS cheat sheet
 | Pattern | Template | Use for |
@@ -1007,19 +1068,22 @@ Intent measures are numbered here in the order listed in intent section 12: M1 r
 | R18 | US-09 | — | T19 | | In Progress |
 | R19 | US-09 | M6 | T19 | | In Progress |
 | R20 | US-07 | — | T12, T14 | | In Progress |
-| R21 | US-10 | — | T10, T20 | | In Progress |
-| R22 | US-09 | M6 | T15, T19 | | In Progress |
-| NFR1 | US-07 | — | T14, T25 | | In Progress |
-| NFR2 | US-07 | — | T21 | | In Progress |
-| NFR3 | US-01, US-13 | — | T3, T4, T23 | | In Progress |
-| NFR4 | US-08, US-13 | — | T15, T23 | | In Progress |
-| NFR5 | US-03, US-05, US-12 | — | T2 | | In Progress |
-| NFR8 | US-09 | M6 | T19 | | In Progress |
-| NFR9 | US-11 | — | T1, T22 | | In Progress |
-| NFR10 | US-07 | — | T11, T13 | | In Progress |
-| US-11 | — | — | T1, T22 | US-11.AC1 | In Progress |
-| US-12 | — | — | T2 | US-12.AC1 | In Progress |
-| US-13 | — | — | T23, T24 | US-13.AC1–2 | In Progress |
+| R21 | US-10 | — | T10, T20 | | Done |
+| R22 | US-09 | M6 | T15, T19 | | Done |
+| R23 | US-12, US-14 | — | T26–T30 | | Done |
+| NFR1 | US-07 | — | T14, T25 | | Done |
+| NFR2 | US-07 | — | T21 | | Done |
+| NFR3 | US-01, US-13, US-14 | — | T3, T4, T23, T27 | | Done |
+| NFR4 | US-08, US-13, US-14 | — | T15, T23 | | Done |
+| R-AI6 | US-08, US-09, US-14 | — | T15, T30 | | Done |
+| NFR5 | US-03, US-05, US-12, US-14 | — | T2, T28 | | Done |
+| NFR8 | US-09 | M6 | T19 | | Done |
+| NFR9 | US-11 | — | T1, T22 | | Done |
+| NFR10 | US-07 | — | T11, T13 | | Done |
+| US-11 | — | — | T1, T22 | US-11.AC1 | Done |
+| US-12 | — | — | T2, T29 | US-12.AC1 | Done |
+| US-13 | — | — | T23, T24 | US-13.AC1–2 | Done |
+| US-14 | — | — | T26–T30 | US-14.AC1–3 | Done |
 
 ## 10. Approval — Gate G2
 | Role | Name | Decision | Date |
@@ -1047,3 +1111,9 @@ Intent measures are numbered here in the order listed in intent section 12: M1 r
 | 2.3 | 2026-12-17 | Capstone team | Q13: AI gets all lead/activity fields except gender, email, phone |
 | 2.4 | 2026-12-17 | Capstone team | Epic E0 enabler stories US-11–US-13 for platform/CI/security PRs |
 | 2.5 | 2026-12-18 | Capstone team | Q14 partial: Haiku 5.5 allowed in approved staging; Global inference profile; Bedrock region `us-east-1` |
+| 2.6 | 2026-12-20 | Capstone team | Analysis AI service (Node BFF) for Bedrock; R-AI6; US-14; NFR3/NFR4 updated; Cognito browser Bedrock path superseded |
+| 2.7 | 2026-12-20 | Capstone team | **Full Capstone BFF:** SPA→BFF only; PlayClay + Bedrock server-side; HttpOnly session; R23; US-14 expanded; Q16 browser→PlayClay CORS superseded |
+| 2.8 | 2026-12-21 | Capstone team | AI validator policy aligned with design v3.2: soft-drop unlinked claims; hard-fail summary >120 words; strict next-action; no local-mock fallback when AI enabled |
+| 2.9 | 2026-12-21 | Capstone team | §2.1 points to design §6.4.1 shared chrome / tokens; visual polish does not change R9 omissions |
+| 2.10 | 2026-12-21 | Capstone team | §9: T20–T25 closed — R21/NFR1/NFR2/US-13/US-14/R23/R-AI6 marked Done |
+| 2.11 | 2026-12-21 | Capstone team | R23/NFR9 notes: Q18 BFF host undecided; SPA CD only; BFF remains local until host chosen |

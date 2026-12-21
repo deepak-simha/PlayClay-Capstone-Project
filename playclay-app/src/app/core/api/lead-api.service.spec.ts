@@ -7,6 +7,7 @@ import { LeadApiService } from './lead-api.service';
 describe('LeadApiService', () => {
   let service: LeadApiService;
   let httpMock: HttpTestingController;
+  const base = environment.bffBaseUrl.replace(/\/$/, '');
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -18,17 +19,17 @@ describe('LeadApiService', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('maps list records and total', () => {
+  it('maps list records and total via BFF', () => {
     let result: { leads: unknown[]; total: number } | undefined;
-    service.list('org-1', 'token-xyz').subscribe((r) => (result = r));
+    service.list().subscribe((r) => (result = r));
 
     const req = httpMock.expectOne(
       (r) =>
-        r.url === environment.playclayLeadsUrl &&
-        r.params.get('orgId') === 'org-1' &&
-        r.params.get('includeTotal') === 'true',
+        r.url === `${base}/v1/leads` &&
+        r.params.get('includeTotal') === null &&
+        r.withCredentials === true,
     );
-    expect(req.request.headers.get('authorization')).toBe('token-xyz');
+    expect(req.request.params.get('limit')).toBe('30');
     req.flush({
       statusCode: 1000,
       statusDescription: 'Success',
@@ -53,16 +54,12 @@ describe('LeadApiService', () => {
     );
   });
 
-  it('getById uses limit=1 and leadId', () => {
+  it('getById uses BFF path', () => {
     let lead: { _id?: string } | undefined;
-    service.getById('org-1', 'L1', 'tok').subscribe((r) => (lead = r));
+    service.getById('L1').subscribe((r) => (lead = r));
 
-    const req = httpMock.expectOne(
-      (r) =>
-        r.params.get('leadId') === 'L1' &&
-        r.params.get('limit') === '1' &&
-        r.params.get('offset') === '0',
-    );
+    const req = httpMock.expectOne(`${base}/v1/leads/L1`);
+    expect(req.request.withCredentials).toBeTrue();
     req.flush({
       statusCode: 1000,
       records: [{ _id: 'L1', lead_name: 'Acme' }],
@@ -72,7 +69,7 @@ describe('LeadApiService', () => {
 
   it('throws typed error when statusCode is not 1000', () => {
     let message = '';
-    service.list('org-1', 'tok').subscribe({
+    service.list().subscribe({
       error: (e: Error) => (message = e.message),
     });
     const req = httpMock.expectOne(() => true);

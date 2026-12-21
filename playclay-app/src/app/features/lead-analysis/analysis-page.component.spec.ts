@@ -1,42 +1,80 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { LeadDetailFacade } from '../../core/api/lead-detail.facade';
 import { AuthService } from '../../core/auth/auth.service';
-import { RisksGapsService } from './analysis/risks-gaps.service';
+import { AnalysisFacadeService } from './analysis/analysis-facade.service';
 import { AnalysisPageComponent } from './analysis-page.component';
+
+function analysisEntry(overrides: Record<string, unknown> = {}) {
+  return {
+    fromCache: false,
+    entry: {
+      leadId: '6b215a4a01d08a0002fa377e',
+      generatedAt: '2026-12-18T10:00:00.000Z',
+      icpRulesVersion: '1.0',
+      leadUpdatedMarker: 'm',
+      lead: {
+        _id: '6b215a4a01d08a0002fa377e',
+        lead_name: 'Sam Draft',
+        company: 'fr',
+        lead_status: 'New',
+        created_date: '2026-12-15T15:18:33.597Z',
+        owner: [{ owner_name: 'vineeth bejugam' }],
+      },
+      activities: [],
+      activityError: null,
+      snapshot: {
+        status: 'New',
+        source: '',
+        owner: 'vineeth bejugam',
+        ownerMissing: false,
+        leadAgeDays: 3,
+        completenessPercent: 40,
+        missingFields: ['email', 'phone'],
+        fields: [],
+      },
+      fit: {
+        version: '1.0',
+        scorePercent: null,
+        band: 'Not enough data',
+        criteria: [],
+        unavailable: [],
+      },
+      activity: {
+        empty: true,
+        timeline: [],
+        trends: [],
+      },
+      summary: { enoughData: false, statements: [], wordCount: 0 },
+      risks: { risks: [], noneFound: true },
+      nextAction: {
+        enoughData: true,
+        actionId: 'call',
+        actionLabel: 'Call the lead',
+        reason: { text: 'No recent contact.', sourceRefs: ['activity'] },
+      },
+      ...overrides,
+    },
+  };
+}
 
 describe('AnalysisPageComponent', () => {
   let fixture: ComponentFixture<AnalysisPageComponent>;
+  let analysisFacade: jasmine.SpyObj<AnalysisFacadeService>;
+  let auth: jasmine.SpyObj<AuthService>;
 
-  beforeEach(async () => {
-    const facade = jasmine.createSpyObj('LeadDetailFacade', ['load']);
-    facade.load.and.returnValue(
-      of({
-        lead: {
-          _id: '6b215a4a01d08a0002fa377e',
-          lead_name: 'Sam Draft',
-          company: 'fr',
-          lead_status: 'New',
-          created_date: '2026-12-15T15:18:33.597Z',
-          owner: [{ owner_name: 'vineeth bejugam' }],
-        },
-        activities: [],
-        activityError: null,
-      }),
-    );
-    const auth = jasmine.createSpyObj('AuthService', ['getUserName', 'logout']);
+  async function setup(loadResult = analysisEntry()) {
+    analysisFacade = jasmine.createSpyObj('AnalysisFacadeService', ['load']);
+    analysisFacade.load.and.returnValue(of(loadResult));
+    auth = jasmine.createSpyObj('AuthService', ['getUserName', 'logout']);
     auth.getUserName.and.returnValue('rep@example.com');
-    const risks = jasmine.createSpyObj('RisksGapsService', ['compute']);
-    risks.compute.and.returnValue(of({ risks: [], noneFound: true }));
 
     await TestBed.configureTestingModule({
       imports: [AnalysisPageComponent],
       providers: [
         provideRouter([]),
-        { provide: LeadDetailFacade, useValue: facade },
+        { provide: AnalysisFacadeService, useValue: analysisFacade },
         { provide: AuthService, useValue: auth },
-        { provide: RisksGapsService, useValue: risks },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: { get: () => '6b215a4a01d08a0002fa377e' } } },
@@ -46,9 +84,10 @@ describe('AnalysisPageComponent', () => {
 
     fixture = TestBed.createComponent(AnalysisPageComponent);
     fixture.detectChanges();
-  });
+  }
 
-  it('shows all six named sections with lead context (R11.AC1)', () => {
+  it('shows all six named sections with lead context (R11.AC1)', async () => {
+    await setup();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Lead Analysis');
     expect(text).toContain('Sam Draft');
@@ -58,10 +97,67 @@ describe('AnalysisPageComponent', () => {
     expect(text).toContain('AI summary');
     expect(text).toContain('Risks and gaps');
     expect(text).toContain('Next best action');
+    expect(text).toContain('ICP rules: 1.0');
     expect(text).not.toContain('stub — T10');
     expect(text).not.toContain('AI sections land in later tasks');
     expect(text).toContain('Accept');
     expect(text).toContain('Dismiss');
   });
-});
 
+  it('keeps other sections when one AI section has no data (R21.AC1)', async () => {
+    await setup(
+      analysisEntry({
+        summary: {
+          enoughData: false,
+          statements: [],
+          wordCount: 0,
+          unavailableMessage: undefined,
+        },
+        risks: { risks: [], noneFound: true },
+      }),
+    );
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Not enough data for an AI summary');
+    expect(text).toContain('Snapshot');
+    expect(text).toContain('Fit');
+    expect(text).toContain('Activity');
+    expect(text).toContain('Risks and gaps');
+    expect(text).toContain('Next best action');
+    expect(text).toContain('Call the lead');
+  });
+
+  it('shows error in one section without blocking others (R21.AC2)', async () => {
+    await setup(
+      analysisEntry({
+        summary: {
+          enoughData: false,
+          statements: [],
+          wordCount: 0,
+          unavailableMessage: 'AI summary failed',
+        },
+        risks: { risks: [], noneFound: true },
+        nextAction: {
+          enoughData: true,
+          actionId: 'call',
+          actionLabel: 'Call the lead',
+          reason: { text: 'No recent contact.', sourceRefs: ['activity'] },
+        },
+      }),
+    );
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('AI summary failed');
+    expect(text).toContain('Snapshot');
+    expect(text).toContain('40% complete');
+    expect(text).toContain('Call the lead');
+  });
+
+  it('exposes Sign out on analysis (R4.AC1 / T20)', async () => {
+    await setup();
+    const btn = (fixture.nativeElement as HTMLElement).querySelector(
+      'button.sign-out',
+    ) as HTMLButtonElement | null;
+    expect(btn).toBeTruthy();
+    btn!.click();
+    expect(auth.logout).toHaveBeenCalled();
+  });
+});

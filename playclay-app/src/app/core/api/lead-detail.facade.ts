@@ -16,6 +16,7 @@ export interface LeadDetailLoadResult {
 /**
  * Loads lead + activities for Lead Details (T8).
  * Activity failures do not block lead fields (R8.AC3).
+ * Auth is the BFF HttpOnly session (ADR-13).
  */
 @Injectable({ providedIn: 'root' })
 export class LeadDetailFacade {
@@ -24,15 +25,13 @@ export class LeadDetailFacade {
   private readonly activitiesApi = inject(ActivityApiService);
 
   load(leadId: string): Observable<LeadDetailLoadResult> {
-    const orgId = this.auth.getOrganizationId();
-    const token = this.auth.getToken();
-    if (!orgId || !token) {
+    if (!this.auth.isSignedIn()) {
       return throwError(() => new PlayClayApiError('Session expired. Please sign in again.'));
     }
 
-    return this.leadsApi.getById(orgId, leadId, token).pipe(
+    return this.leadsApi.getById(leadId).pipe(
       switchMap((lead) =>
-        this.activitiesApi.list(orgId, leadId, token).pipe(
+        this.activitiesApi.list(leadId).pipe(
           map((result) => ({
             lead,
             activities: result.activities,

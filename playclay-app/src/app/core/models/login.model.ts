@@ -1,33 +1,27 @@
-export interface PlayClayLoginRequest {
+/** BFF login request body (proxied to PlayClay by the Capstone BFF). */
+export interface BffLoginRequest {
   userName: string;
   password: string;
-  isEncrypted: boolean;
-  appName: string;
-  channel: string;
+  isEncrypted?: boolean;
 }
 
-/**
- * Login success body is flat (not wrapped in `records[]`) — see
- * `API_docs/QA_PlayClay_Login_Service.docx` §4.2.
- */
-export interface PlayClayLoginResponse {
-  statusCode: number | string;
-  statusDescription?: string;
-  cognitoToken?: string;
-  organizationId?: string;
+/** Successful BFF login JSON — never includes cognitoToken (US-14.AC3). */
+export interface BffLoginResponse {
+  status: 'ok' | 'error';
   userName?: string;
-  firstName?: string;
-  lastName?: string;
-  userId?: number;
-  customerId?: number;
-  externalId?: string;
-  active?: number;
-  [key: string]: unknown;
+  organizationId?: string;
+  message?: string;
+  statusCode?: number;
 }
 
-/** Normalized session fields used by AuthService. */
+export interface BffSessionResponse {
+  authenticated: boolean;
+  userName?: string;
+  organizationId?: string;
+}
+
+/** Normalized session fields used by AuthService (no PlayClay token in the SPA). */
 export interface PlayClayLoginRecord {
-  cognitoToken: string;
   organizationId: string;
   userName?: string;
 }

@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -15,25 +15,25 @@ export interface ActivityListResult {
 export class ActivityApiService {
   private readonly http = inject(HttpClient);
 
+  private get base(): string {
+    return environment.bffBaseUrl.replace(/\/$/, '');
+  }
+
   list(
-    orgId: string,
     leadId: string,
-    token: string,
     options: { offset?: number; limit?: number } = {},
   ): Observable<ActivityListResult> {
     const offset = options.offset ?? 0;
     const limit = options.limit ?? 100;
     const params = new HttpParams()
-      .set('orgId', orgId)
       .set('leadId', leadId)
       .set('offset', String(offset))
-      .set('limit', String(limit))
-      .set('includeTotal', 'true');
+      .set('limit', String(limit));
 
     return this.http
-      .get<PlayClayEnvelope<PlayClayActivity>>(environment.playclayActivityUrl, {
+      .get<PlayClayEnvelope<PlayClayActivity>>(`${this.base}/v1/activity`, {
         params,
-        headers: new HttpHeaders({ authorization: token }),
+        withCredentials: true,
       })
       .pipe(
         map((envelope) => {

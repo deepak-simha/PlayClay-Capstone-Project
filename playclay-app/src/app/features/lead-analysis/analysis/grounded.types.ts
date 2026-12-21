@@ -7,6 +7,8 @@ export interface AiSummaryResult {
   enoughData: boolean;
   statements: GroundedStatement[];
   wordCount: number;
+  /** Set when the AI call failed, as opposed to the lead lacking data. */
+  unavailableMessage?: string;
 }
 
 export interface RiskItem {
@@ -18,6 +20,7 @@ export interface RiskItem {
 export interface RisksGapsResult {
   risks: RiskItem[];
   noneFound: boolean;
+  unavailableMessage?: string;
 }
 
 export interface NextActionResult {
@@ -25,6 +28,7 @@ export interface NextActionResult {
   actionId: string | null;
   actionLabel: string | null;
   reason: GroundedStatement | null;
+  unavailableMessage?: string;
 }
 
 export interface NextActionDecision {

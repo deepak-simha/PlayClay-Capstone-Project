@@ -1,16 +1,13 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { LeadDetailFacade } from '../../core/api/lead-detail.facade';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { PlayClayApiError } from '../../core/errors/playclay-api.error';
 import { PlayClayActivity } from '../../core/models/activity.model';
 import { PlayClayLead, leadDisplayName } from '../../core/models/lead.model';
-import {
-  ActivityAnalysisResult,
-  ActivityAnalysisService,
-} from './analysis/activity-analysis.service';
-import { AiSummaryService } from './analysis/ai-summary.service';
+import { AppShellComponent } from '../../shared/app-shell.component';
+import { ActivityAnalysisResult } from './analysis/activity-analysis.service';
+import { AnalysisFacadeService } from './analysis/analysis-facade.service';
 import { FitResult, FitService } from './analysis/fit.service';
 import {
   AiSummaryResult,
@@ -19,46 +16,33 @@ import {
   RisksGapsResult,
 } from './analysis/grounded.types';
 import { NextActionDecisionService } from './analysis/next-action-decision.service';
-import { NextActionService } from './analysis/next-action.service';
-import { RisksGapsService } from './analysis/risks-gaps.service';
-import { SnapshotResult, SnapshotService } from './analysis/snapshot.service';
+import { SnapshotResult } from './analysis/snapshot.service';
 import { SectionCardComponent } from './sections/section-card.component';
 
 @Component({
   selector: 'app-analysis-page',
   standalone: true,
-  imports: [RouterLink, SectionCardComponent, DatePipe],
+  imports: [RouterLink, SectionCardComponent, DatePipe, AppShellComponent],
   template: `
-    <header class="shell">
-      <strong>PlayClay</strong>
-      <span class="user">{{ userName }}</span>
-      <button type="button" (click)="signOut()">Sign out</button>
-    </header>
-
-    <section class="page">
-      <nav class="crumbs" aria-label="Breadcrumb">
-        <a routerLink="/leads">Leads</a>
-        <span aria-hidden="true">›</span>
-        <a [routerLink]="['/leads', leadId]">{{ leadName() || 'Lead' }}</a>
-        <span aria-hidden="true">›</span>
-        <span>Analysis</span>
-      </nav>
+    <app-shell [userName]="userName">
+      <p class="back-link">
+        <a [routerLink]="['/leads', leadId]">← Back to Lead Details</a>
+      </p>
 
       <div class="title-row">
         <div>
           <h1>Lead Analysis</h1>
           <p class="sub">{{ leadName() || 'Lead ' + leadId }}</p>
-        </div>
-        <div class="meta">
-          <div>Analysed: {{ generatedAtLabel() }}</div>
-          <div>ICP rules: {{ icpRulesVersion }}</div>
+          <p class="meta-line">
+            Analysed: {{ generatedAtLabel() }} · ICP rules: {{ icpRulesVersion() }}
+          </p>
         </div>
       </div>
 
       @if (loading()) {
-        <p class="status">Loading analysis…</p>
+        <p class="pc-status">Loading analysis…</p>
       } @else if (pageError()) {
-        <p class="error" role="alert">{{ pageError() }}</p>
+        <p class="pc-error" role="alert">{{ pageError() }}</p>
         <a [routerLink]="['/leads', leadId]">Back to details</a>
       } @else {
         <div class="grid">
@@ -167,7 +151,8 @@ import { SectionCardComponent } from './sections/section-card.component';
           <app-section-card
             title="AI summary"
             [emptyMessage]="
-              summary() && !summary()!.enoughData ? 'Not enough data for an AI summary.' : null
+              summary()?.unavailableMessage ??
+              (summary() && !summary()!.enoughData ? 'Not enough data for an AI summary.' : null)
             "
           >
             @if (summary()?.enoughData) {
@@ -175,22 +160,31 @@ import { SectionCardComponent } from './sections/section-card.component';
                 @for (s of summary()!.statements; track s.text) {
                   <li>
                     <p>{{ s.text }}</p>
-                    <span class="sources">Sources: {{ s.sourceRefs.join(', ') }}</span>
+                    <div class="chips">
+                      @for (ref of s.sourceRefs; track ref) {
+                        <span class="chip">Lead field</span>
+                      }
+                    </div>
                   </li>
                 }
               </ul>
             }
           </app-section-card>
 
-          <app-section-card title="Risks and gaps">
+          <app-section-card
+            title="Risks and gaps"
+            [emptyMessage]="risks()?.unavailableMessage ?? null"
+          >
             @if (risks()?.noneFound) {
               <p class="ok">No risks or gaps were found.</p>
             } @else if (risks()) {
               <ul class="grounded">
                 @for (risk of risks()!.risks; track risk.id) {
-                  <li>
-                    <p>{{ risk.text }}</p>
-                    <span class="sources">Sources: {{ risk.sourceRefs.join(', ') }}</span>
+                  <li class="risk-row">
+                    <div>
+                      <p><strong>Risk:</strong> {{ risk.text }}</p>
+                    </div>
+                    <span class="chip risk">Risk</span>
                   </li>
                 }
               </ul>
@@ -200,17 +194,20 @@ import { SectionCardComponent } from './sections/section-card.component';
           <app-section-card
             title="Next best action"
             [emptyMessage]="
-              nextAction() && !nextAction()!.enoughData
+              nextAction()?.unavailableMessage ??
+              (nextAction() && !nextAction()!.enoughData
                 ? 'Not enough data for a next best action.'
-                : null
+                : null)
             "
           >
             @if (nextAction()?.enoughData) {
-              <p class="score">{{ nextAction()!.actionLabel }}</p>
-              <p>{{ nextAction()!.reason?.text }}</p>
-              <span class="sources"
-                >Sources: {{ nextAction()!.reason?.sourceRefs?.join(', ') }}</span
-              >
+              <p class="nba">
+                Suggested:
+                <span class="nba-action">{{ nextAction()!.actionLabel }}</span>
+              </p>
+              <p class="nba-reason">
+                <strong>Reason:</strong> {{ nextAction()!.reason?.text }}
+              </p>
               @if (decision()) {
                 <p class="ok">
                   Recorded {{ decision()!.decision }} at
@@ -218,125 +215,101 @@ import { SectionCardComponent } from './sections/section-card.component';
                 </p>
               } @else {
                 <div class="decision-row">
-                  <button type="button" class="accept" (click)="onAccept()">Accept</button>
-                  <button type="button" class="dismiss" (click)="onDismiss()">Dismiss</button>
+                  <button type="button" class="pc-btn pc-btn-primary" (click)="onAccept()">
+                    Accept
+                  </button>
+                  <button type="button" class="pc-btn pc-btn-secondary" (click)="onDismiss()">
+                    Dismiss
+                  </button>
                 </div>
                 @if (decisionError()) {
-                  <p class="error strip" role="alert">{{ decisionError() }}</p>
+                  <p class="pc-error strip" role="alert">{{ decisionError() }}</p>
                 }
               }
             }
           </app-section-card>
         </div>
 
-        <p class="back">
-          <a [routerLink]="['/leads', leadId]">Back to details</a>
-        </p>
       }
-    </section>
+    </app-shell>
   `,
   styles: [
     `
       :host {
         display: block;
-        min-height: 100vh;
-        background: #f5f7fb;
-        font-family: 'Segoe UI', system-ui, sans-serif;
-        color: #1a1a1a;
       }
-      .shell {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-        padding: 0.75rem 1.5rem;
-        background: #111;
-        color: #fff;
+      :host ::ng-deep .pc-page {
+        padding-top: 1rem;
+        padding-bottom: 1.25rem;
       }
-      .user {
-        margin-left: auto;
-        opacity: 0.85;
-        font-size: 0.9rem;
+      .back-link {
+        margin: 0 0 0.4rem;
       }
-      .shell button {
-        background: transparent;
-        border: 1px solid #fff;
-        color: #fff;
-        padding: 0.35rem 0.75rem;
-        border-radius: 4px;
-        cursor: pointer;
-      }
-      .page {
-        padding: 1.25rem 1.75rem 2.5rem;
-        max-width: 1200px;
-        margin: 0 auto;
-      }
-      .crumbs {
-        display: flex;
-        gap: 0.5rem;
-        align-items: center;
-        margin-bottom: 1rem;
-        color: #5b6577;
-        font-size: 0.9rem;
-      }
-      .crumbs a {
-        color: #1a4db3;
+      .back-link a {
+        color: var(--pc-color-link);
+        font-weight: 600;
         text-decoration: none;
+        font-size: 0.88rem;
+      }
+      .back-link a:hover {
+        text-decoration: underline;
       }
       .title-row {
-        display: flex;
-        justify-content: space-between;
-        gap: 1rem;
-        flex-wrap: wrap;
-        margin-bottom: 1.25rem;
+        margin-bottom: 0.75rem;
       }
       h1 {
         margin: 0;
-        font-size: 1.75rem;
+        font-size: 1.45rem;
+        font-family: var(--pc-font-display);
+        color: var(--pc-color-navy);
+        letter-spacing: -0.02em;
       }
       .sub {
-        margin: 0.25rem 0 0;
-        color: #5b6577;
+        margin: 0.2rem 0 0;
+        color: var(--pc-color-ink);
+        font-size: 0.95rem;
+        font-weight: 600;
       }
-      .meta {
-        color: #5b6577;
-        font-size: 0.85rem;
-        text-align: right;
+      .meta-line {
+        margin: 0.15rem 0 0;
+        color: var(--pc-color-ink-muted);
+        font-size: 0.82rem;
       }
+      /* Single column — matches reference screenshots and avoids empty
+         space when Snapshot/Fit heights differ in a two-column row. */
       .grid {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 1rem;
-      }
-      @media (max-width: 800px) {
-        .grid {
-          grid-template-columns: 1fr;
-        }
+        display: flex;
+        flex-direction: column;
+        gap: 0.45rem;
       }
       .facts {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.75rem;
-        margin: 0 0 0.75rem;
+        grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+        gap: 0.55rem;
+        margin: 0 0 0.55rem;
       }
       dt {
-        font-size: 0.75rem;
-        color: #6b7280;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--pc-color-ink-muted);
       }
       dd {
-        margin: 0.15rem 0 0;
-        font-weight: 600;
+        margin: 0.25rem 0 0;
+        font-weight: 700;
+        color: var(--pc-color-navy);
       }
       .gap {
         margin: 0;
-        color: #8a5a12;
-        background: #fff7e8;
+        color: var(--pc-color-warn);
+        background: var(--pc-color-warn-bg);
         padding: 0.5rem 0.65rem;
-        border-radius: 6px;
+        border-radius: var(--pc-radius-sm);
         font-size: 0.9rem;
       }
       .ok {
         margin: 0;
-        color: #137333;
+        color: var(--pc-color-success);
         font-size: 0.9rem;
       }
       .score {
@@ -353,21 +326,21 @@ import { SectionCardComponent } from './sections/section-card.component';
         display: grid;
         grid-template-columns: 7.5rem 1fr auto;
         gap: 0.5rem;
-        padding: 0.4rem 0;
+        padding: 0.3rem 0;
         border-bottom: 1px solid #f1f5f9;
-        font-size: 0.9rem;
+        font-size: 0.88rem;
       }
       .criteria em {
         font-style: normal;
         font-weight: 600;
-        color: #1a4db3;
+        color: var(--pc-color-primary);
       }
       .criteria em[data-result='Missing'],
       .criteria em[data-result='Not available'] {
-        color: #8a5a12;
+        color: var(--pc-color-warn);
       }
       .criteria em[data-result='No match'] {
-        color: #b00020;
+        color: var(--pc-color-danger);
       }
       .trends {
         width: 100%;
@@ -386,7 +359,7 @@ import { SectionCardComponent } from './sections/section-card.component';
         font-size: 0.8rem;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        color: #6b7280;
+        color: var(--pc-color-ink-muted);
       }
       .timeline {
         list-style: none;
@@ -403,22 +376,10 @@ import { SectionCardComponent } from './sections/section-card.component';
       }
       .timeline p {
         margin: 0.15rem 0 0;
-        color: #4b5563;
-      }
-      .status {
-        color: #555;
-      }
-      .error {
-        color: #b00020;
-        background: #fdecea;
-        padding: 0.75rem 1rem;
-        border-radius: 6px;
+        color: var(--pc-color-ink-muted);
       }
       .back {
-        margin-top: 1.25rem;
-      }
-      .back a {
-        color: #1a4db3;
+        margin-top: var(--pc-space-5);
       }
       .grounded {
         list-style: none;
@@ -426,40 +387,59 @@ import { SectionCardComponent } from './sections/section-card.component';
         padding: 0;
       }
       .grounded li {
-        padding: 0.45rem 0;
+        padding: 0.35rem 0;
         border-bottom: 1px solid #f1f5f9;
       }
       .grounded p {
         margin: 0 0 0.2rem;
       }
-      .sources {
-        display: block;
-        color: #6b7280;
-        font-size: 0.8rem;
-        margin-top: 0.35rem;
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        margin-top: 0.45rem;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.15rem 0.55rem;
+        border-radius: var(--pc-radius-pill);
+        border: 1px solid var(--pc-color-border-strong);
+        background: #f8fafc;
+        color: var(--pc-color-ink-muted);
+        font-size: 0.72rem;
+        font-weight: 600;
+      }
+      .chip.risk {
+        border-color: #f0c2c2;
+        background: #fff5f5;
+        color: #9b2c2c;
+      }
+      .risk-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        align-items: flex-start;
+      }
+      .nba {
+        margin: 0 0 0.65rem;
+        font-size: 1.05rem;
+      }
+      .nba-action {
+        color: var(--pc-color-link);
+        font-weight: 700;
+      }
+      .nba-reason {
+        margin: 0;
+        color: var(--pc-color-ink);
+        line-height: 1.5;
       }
       .decision-row {
         display: flex;
-        gap: 0.5rem;
-        margin-top: 0.85rem;
+        gap: 0.65rem;
+        margin-top: 1rem;
       }
-      .accept,
-      .dismiss {
-        border: none;
-        border-radius: 6px;
-        padding: 0.45rem 0.85rem;
-        cursor: pointer;
-        font-weight: 600;
-      }
-      .accept {
-        background: #1a4db3;
-        color: #fff;
-      }
-      .dismiss {
-        background: #e8eef5;
-        color: #1a1a1a;
-      }
-      .error.strip {
+      .strip {
         margin-top: 0.65rem;
       }
     `,
@@ -467,20 +447,14 @@ import { SectionCardComponent } from './sections/section-card.component';
 })
 export class AnalysisPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
-  private readonly facade = inject(LeadDetailFacade);
-  private readonly snapshotService = inject(SnapshotService);
+  private readonly analysisFacade = inject(AnalysisFacadeService);
   private readonly fitService = inject(FitService);
-  private readonly activityService = inject(ActivityAnalysisService);
-  private readonly summaryService = inject(AiSummaryService);
-  private readonly risksService = inject(RisksGapsService);
-  private readonly nextActionService = inject(NextActionService);
   private readonly decisionService = inject(NextActionDecisionService);
 
   readonly userName = this.auth.getUserName() ?? '';
   readonly leadId = this.route.snapshot.paramMap.get('id') ?? '';
-  readonly icpRulesVersion = this.fitService.rulesVersion;
+  readonly icpRulesVersion = signal(this.fitService.rulesVersion);
 
   readonly loading = signal(true);
   readonly pageError = signal<string | null>(null);
@@ -529,36 +503,21 @@ export class AnalysisPageComponent implements OnInit {
       return;
     }
 
-    this.facade.load(this.leadId).subscribe({
-      next: (result) => {
-        this.lead.set(result.lead);
-        this.activities.set(result.activities);
-        this.activityError.set(result.activityError);
-        this.snapshot.set(this.snapshotService.compute(result.lead));
-        this.fit.set(this.fitService.compute(result.lead));
-        this.activity.set(
-          this.activityService.compute(result.activities, result.lead.created_date),
-        );
-        this.summary.set(this.summaryService.compute(result.lead, result.activities));
-        this.nextAction.set(this.nextActionService.compute(result.lead, result.activities));
+    this.analysisFacade.load(this.leadId).subscribe({
+      next: ({ entry }) => {
+        this.lead.set(entry.lead);
+        this.activities.set(entry.activities);
+        this.activityError.set(entry.activityError);
+        this.snapshot.set(entry.snapshot);
+        this.fit.set(entry.fit);
+        this.activity.set(entry.activity);
+        this.summary.set(entry.summary);
+        this.risks.set(entry.risks);
+        this.nextAction.set(entry.nextAction);
         this.decision.set(this.decisionService.get(this.leadId));
-        this.generatedAt.set(new Date());
+        this.generatedAt.set(new Date(entry.generatedAt));
+        this.icpRulesVersion.set(entry.icpRulesVersion);
         this.loading.set(false);
-
-        this.risksService.compute(result.lead, result.activities).subscribe({
-          next: (risks) => this.risks.set(risks),
-          error: () =>
-            this.risks.set({
-              risks: [
-                {
-                  id: 'risks-load',
-                  text: 'Risks could not be fully evaluated.',
-                  sourceRefs: [],
-                },
-              ],
-              noneFound: false,
-            }),
-        });
       },
       error: (err: unknown) => {
         this.loading.set(false);
@@ -594,8 +553,4 @@ export class AnalysisPageComponent implements OnInit {
     }
   }
 
-  signOut(): void {
-    this.auth.logout();
-    void this.router.navigateByUrl('/sign-in');
-  }
 }
