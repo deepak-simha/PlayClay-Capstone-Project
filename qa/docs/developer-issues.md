@@ -1,70 +1,51 @@
-# Issues for developers and open questions
+# Issues for developers and open questions (round 2)
 
-Found by the QA suite on `feature/capstone-complete-adr13-ui-ci` at `6a13a69` (2026-12-22).
-Full details, steps and evidence: `qa/test-cases/defect-log.csv` and the Allure report from the
-"QA suite" workflow.
+Re-tested on `feature/capstone-complete-adr13-ui-ci` at `79910fe` (2026-12-22), after your reply
+(`docs/qa-reply-developer-issues.md`). Round 1 is in git history.
+Full details: `qa/test-cases/defect-log.csv`, and the Allure report from the "QA suite" workflow.
 
-**How re-testing works:** fix on your branch and push. The "QA suite" workflow runs on every
-push and PR. Each defect below is linked to tests marked `@pytest.mark.defect("DEF-xx")`. Once
-your fix lands, those tests pass, and the run fails with "XPASS(strict)" until QA closes the
-defect in `defect-log.csv`. A red XPASS after your push means the fix works; tell QA and we
-close it. To run the same checks locally, run `qa/run-mock.ps1` (no secrets needed).
+**How re-testing works:** fix on your branch and push. Tests linked to an open defect run as
+strict known failures. When the fix lands they pass and the run shows "XPASS(strict)" until QA
+closes the defect. A red XPASS after your push means the fix works.
 
-## 1. Defects to fix (developers)
+## 1. Verified fixed and closed
 
-| ID | Sev | Problem | Where to look | Expected (requirement) | Tests that will confirm the fix |
+| ID | Fix confirmed by |
+|---|---|
+| DEF-001 sign-in required messages | TC-002, TC-003, TC-004 |
+| DEF-003 status path | status-path test (stages and current stage) |
+| DEF-004 timeouts ("Unable to reach the service" after 30 s) | TC-008, TC-025, TC-032, TC-063 (intercept and integration) |
+| DEF-005 30 leads per page | TC-026 |
+| DEF-006 source chips name the field | TC-085, TC-087, TC-121 |
+| DEF-007 duplicate facts sent as `computedHints` | TC-084, TC-150 (twin on page 1). See DEF-017 for the remaining gap |
+| DEF-008 full Analysis timeline | TC-061 |
+| DEF-012 missing-field facts | TC-083 |
+| DEF-013 "No activity yet" on Lead Details | TC-030 |
+| DEF-015 activity paging | TC-069 (520 activities) |
+| DEF-002, 009, 010, 011, 014 | Ruled by the BA (Q-B1..Q-B5); QA updated the CSV and tests |
+
+## 2. Still open (developers)
+
+| ID | Sev | Problem | Expected | Suggested fix | Test |
 |---|---|---|---|---|---|
-| DEF-004 | High | Sign-in, Leads, Lead Details and Activity wait forever when the upstream service does not answer. The page stays on "Loading…" or "Signing in…". | SPA HTTP calls (no `timeout()`), BFF `fetch` to PlayClay (no `AbortSignal.timeout`) | An error message is shown when the service times out (R2.AC2, R7.AC2, R8.AC3, R14.AC2). The CSV uses 30 s; confirm the value (Q-D1) | TC-008, TC-025, TC-032, TC-063 |
-| DEF-006 | High | Risk rows show only a "Risk" chip. The next-action reason has no source. Summary chips all say "Lead field" and do not name the field. | `analysis-page.component.ts` (risks, next action, chips) | Every AI statement links to the field or record it came from (R-AI1, R17.AC1, R18.AC1) | TC-085, TC-087, TC-121 |
-| DEF-007 | High | The duplicate check never reaches the AI risks route. The SPA sends only lead X and its activities, and email/phone are deny-listed, so "Possible duplicate" can never appear. | `analysis-facade.service.ts` (no `options`), `duplicate-check.service.ts` is not used when AI is enabled | Compute the duplicate match in code and pass it as a fact (matched lead id, sources email+phone) to `/v1/analysis/risks` (R17.AC4, design 5.2) | TC-084, TC-150 |
-| DEF-001 | Medium | Sign-in shows no "required" message if the user never clicked into the empty field. The Sign in button is disabled, so clicking it does nothing. | `sign-in.component.ts` (`touched` check, `[disabled]="form.invalid"`) | On submit, the rep is told which input is missing (R1.AC2) | TC-002, TC-003, TC-004 |
-| DEF-003 | Medium | Lead Details has no status path. `STATUS_PATH` is defined but not used in the template. | `lead-detail.component.ts` | A path with New, Open, Working, Converted, Not Converted and the current stage highlighted (R8.AC4) | `test_status_path_shows_stages_with_current_highlighted` |
-| DEF-013 | Medium | A lead with no activities shows only the "Lead created" entry on Lead Details. The "no activity" text never appears because that entry makes the list non-empty. | `lead-detail.component.ts` (`timeline().length === 0`) | The timeline states that there is no activity (R8.AC2). Wording: see Q-B5 | TC-030 |
-| DEF-008 | Medium | The Analysis Activity timeline shows only 8 entries (`slice(0, 8)`). | `analysis-page.component.ts` | The timeline lists the activities (R14.AC1), or pages them | TC-061 |
-| DEF-015 | Medium | Only the first 100 activities are used. `/v1/activity` is called once with `limit=100` and never paged. | `activity-api.service.ts` / `lead-detail.facade.ts` | Counts and timeline use all activities (TC-069) | TC-069 |
-| DEF-012 | Medium | A missing email or phone cannot appear in "Missing data" risks. Those fields are stripped before the model, and the SPA sends no computed "missing fields" fact. | `analysis-facade.service.ts` | Pass missing-field facts (field names only, no values) to the risks route (R17.AC1 with R22.AC2) | TC-083 |
-| DEF-005 | Low | The Leads page shows 20 leads per page (`limit=20`). | `leads.component.ts` (`PAGE_SIZE = 20`) | 30 per page (R5 notes, PlayClay Leads doc) | TC-026 |
+| DEF-016 | Medium | On Leads, the link for a lead without a name shows "Unnamed lead" but its accessible name is "Open lead unnamed". axe rule `label-content-name-mismatch` (WCAG 2.5.3), serious, 2 elements | 0 WCAG 2.2 AA failures (NFR7) | Use `aria-label="Open lead Unnamed lead"`, or drop the aria-label so the visible text is the name | `test_axe_wcag22_aa[leads]` |
+| DEF-017 | Medium | `DuplicateCheckService` compares only the first 30 leads (`offset 0, limit 30`). A twin further down the list is not found | Possible duplicate when **another organisation lead** has the same normalised email and phone (R17.AC4) | Page through the org's leads (like the activity paging), or have the BFF/PlayClay search by email+phone | `test_duplicate_found_beyond_first_page` |
 
-Accessibility findings (report only, NFR7 has no criteria yet):
-- Colour contrast: Sign-in 1 element, Leads 1, Lead Details 10.
-- Leads has 2 links without an accessible name.
+## 3. Still waiting on developers / tech lead
 
-Details are in `reports/a11y/*.json` in the CI artifact.
-
-## 2. Testability requests (developers)
-
-- **DR-01..07:** add `data-testid` attributes (full list in `qa/docs/testids.md`). Today's locators rely on CSS classes and text.
-- **DR-08:** make the upstream timeout and the session lifetime configurable (with DEF-004).
-- **DR-09:** add a staged/mock AI response switch on the BFF (design 13) so AI rendering can be tested on staging without Bedrock.
-- **DR-10:** provide a second ICP rules version (for example v2.0) in a test build, so R20.AC2 can be tested.
-- **DR-11:** send computed facts (duplicate matches, missing fields) to the AI routes (with DEF-007 and DEF-012).
-
-## 3. Questions and decisions QA is waiting on
-
-### Developers / tech lead
-
-| # | Question | Blocks |
+| # | Item | Blocks |
 |---|---|---|
-| Q-D1 | What request timeout should the SPA and BFF use? The CSV says 30 s; the requirements give no value. | DEF-004 fix, TC-008/025/032/063 |
-| Q-D2 | Where will the BFF be hosted for staging (Q18), and when? We need the URL as `QA_APP_URL` / `QA_BFF_URL`. | dev mode, staging sign-in, MT-069/070/072/079 |
-| Q-D3 | How will the cookie work from GitHub Pages to the hosted BFF (SameSite=None; Secure, or a same-site proxy) (Q19)? | sign-in on staging, cookie test on HTTPS |
-| Q-D4 | Can QA runs get Bedrock access (AWS credentials on a test BFF), or a mock-AI switch (DR-09)? | All AI content tests in integration and dev mode, MT-045..062 |
-| Q-D5 | Please send the details of the "matching bug" in your O-3 reply ("See the matching bug below"); it was not in the message. | Fit tests (TC-052..060) |
-| Q-D6 | What are the real `activity_type` values from the Activity API? Please share a sample response (API owner). The Activity doc has none. | R14/R15 on real data |
-| Q-D7 | Can you confirm the deploy workflow name stays `CI/CD (staging)`? QA's staging job triggers on it. | QA staging job |
-| Q-D8 | When will `feature/capstone-complete-adr13-ui-ci` merge to `main`? The QA PR targets your branch and will be re-based to `main` then. | QA PR base, `workflow_run` trigger (works only from the default branch) |
+| Q-D2 / Q18 | Hosted BFF URL | dev mode, staging sign-in, MT-069/070/072/079 |
+| Q-D3 / Q19 | Pages to hosted BFF cookie (SameSite=None; Secure) | sign-in on staging, cookie test on HTTPS |
+| Q-D4 / DR-09 | Bedrock on a test BFF, or a mock-AI switch | AI content in integration/dev (27 BLOCKED tests in integration), MT-045..062 |
+| Q-D6 | Real Activity API sample with `activity_type` values | channel mapping on real data |
+| Q-D8 | Merge of your branch to `main` | QA PR base; `workflow_run` staging trigger |
+| DR-01..07 | `data-testid` attributes (optional, raises locator stability) | none blocking |
+| DR-10 | Second ICP rules version | R20.AC2 (BLOCKED test), MT-031 |
 
-### BA / product owner (developers: no action until these are ruled)
+## 4. Still waiting on BA / product owner / sponsor
 
-| # | Question | Blocks |
+| # | Item | Blocks |
 |---|---|---|
-| Q-B1 | 30/60/90-day activity windows: cumulative (0-30, 0-60, 0-90) or separate bands (0-30, 31-60, 61-90)? The app is cumulative; CSV TC-066 expects bands. (DEF-009) | TC-061, TC-066, MT-041 |
-| Q-B2 | NFR3 forbids storing the user name; R19 requires `userName` in the decision record in localStorage. Which rule wins? (DEF-014) | TC-016, TC-089, TC-097, TC-099 |
-| Q-B3 | Fit: band names below 70% (CSV "Poor fit", app "Weak fit"); whole-value or partial-text matching; result for values not in the ICP lists. (DEF-010) | TC-057, fit tests |
-| Q-B4 | Time zone and rounding for lead age and the 7-day stall. | TC-048..050, TC-081/082 |
-| Q-B5 | Exact message texts: "Username is required" vs "User name is required"; "There is no activity" vs "No activity yet"; "Not enough data to summarize" / "...to suggest a step" vs the app texts. Update the CSV or the app. (DEF-002, DEF-011, DEF-013) | TC-002, TC-030, TC-072, TC-088 |
-| Q-B6 | The R13 worked example says "Not available" for an empty rating, but R13.AC2 says "Missing". Please fix the example and TC-053/MT-036. | TC-053 |
-| Q-B7 | Add a security NFR for XSS, injection and input length? | TC-027, TC-123..125 |
-| Q-B8 | Criteria for NFR6 availability and NFR7 accessibility (Q9). | availability test, axe pass/fail |
-| Q-B9 | A QA staging account (`QA_USER` / `QA_PASSWORD`) and real lead ids for each scenario (`dev-lead-ids.json`). | dev mode |
-| Q-B10 | G2 / G3 approval rows are blank in the specs. | sign-off |
+| Q-B9 | Staging QA account and `dev-lead-ids.json` values, sent out of band | dev mode |
+| Q-B10 | QA lead and security reviewer sign-off rows | final sign-off |

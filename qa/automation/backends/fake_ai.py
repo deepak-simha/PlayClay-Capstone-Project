@@ -67,16 +67,19 @@ def risks(body: dict, now: datetime | None = None) -> dict:
             if days is not None and days >= oracle.CONFIG["risks"]["stalled_days"]:
                 out.append({"id": "stalled", "text": f"Stalled engagement: last activity {days} days ago.",
                             "sourceRefs": ["start_date"]})
-    missing = [label for label, keys in (("Company", ["company"]), ("Title", ["title", "designation"]),
-                                         ("Industry", ["industry"]), ("Rating", ["rating"]))
-               if not oracle.first_value(lead, keys)]
-    if missing and _v(lead, "lead_name"):
-        out.append({"id": "missing_data", "text": "Missing data: " + ", ".join(missing) + ".",
-                    "sourceRefs": ["company"]})
-    dup = ((body.get("options") or {}).get("duplicates") or (body.get("options") or {}).get("matchedLeadIds"))
-    if dup:
-        out.append({"id": "possible_duplicate", "text": f"Possible duplicate of {dup}.",
-                    "sourceRefs": ["email", "phone"]})
+    hints = (body.get("options") or {}).get("computedHints") or {}
+    seen = [(label, keys[0]) for label, keys in (("Company", ["company"]), ("Title", ["title", "designation"]),
+                                                 ("Industry", ["industry"]), ("Rating", ["rating"]))
+            if not oracle.first_value(lead, keys)]
+    names = list(hints.get("missingFields") or []) + [label for label, _ in seen]
+    refs = list(hints.get("missingFieldKeys") or []) + [key for _, key in seen]
+    if names and _v(lead, "lead_name"):
+        out.append({"id": "missing_data", "text": "Missing data: " + ", ".join(dict.fromkeys(names)) + ".",
+                    "sourceRefs": list(dict.fromkeys(refs))})
+    if hints.get("possibleDuplicate") or hints.get("isDuplicateFlag"):
+        ids = ", ".join(hints.get("matchedLeadIds") or [])
+        out.append({"id": "possible_duplicate", "text": f"Possible duplicate of {ids}.",
+                    "sourceRefs": list(hints.get("duplicateSourceFields") or ["email", "phone"])})
     return {"risks": out, "noneFound": not out}
 
 

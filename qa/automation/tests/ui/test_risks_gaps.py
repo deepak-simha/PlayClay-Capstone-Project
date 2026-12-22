@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.helpers import ai_request_body, direct_ai_hosts, open_analysis
+from tests.helpers import ai_request_body, direct_ai_hosts, open_analysis, unknown_source_chips
 from utils import csv_cases
 from utils import rules_oracle as oracle
 from utils.blocked import need_ai
@@ -91,7 +91,10 @@ def test_tc_083_missing_critical_data(signed_in, backend, network):
     """Missing critical data"""
     exp = csv_cases.expected("TC-083")
     need_ai(backend)
-    lead, _, _, risks = _risks(signed_in, backend, network, "missing_critical")
+    lead, _, sent, risks = _risks(signed_in, backend, network, "missing_critical")
+    hints = (sent.get("options") or {}).get("computedHints") or {}
+    assert {"Email", "Phone"} <= set(hints.get("missingFields") or []), \
+        f"Missing-field facts (names only) sent to the risks route (DEF-012). {exp} | {hints}"
     missing = oracle.missing_contact_fields(lead)
     assert missing == ["Email", "Phone", "Company", "Title"]
     text = " ".join(risks)
@@ -105,8 +108,9 @@ def _duplicate(app, backend, network, dataset, tc):
     lead, _, sent, risks = _risks(app, backend, network, "dup_x")
     dups = oracle.duplicates_of(lead, dataset.org_leads())
     assert dups == [backend.lead_id("dup_y")], "Oracle: lead Y is a duplicate by normalised email + phone"
-    evidence = str(sent.get("options") or "")
-    assert backend.lead_id("dup_y") in evidence or "duplicate" in evidence.lower(), \
+    hints = (sent.get("options") or {}).get("computedHints") or {}
+    evidence = str(hints)
+    assert hints.get("possibleDuplicate") is True and backend.lead_id("dup_y") in (hints.get("matchedLeadIds") or []), \
         f"The SPA must pass the computed duplicate match to the risks route (design 5.2). {exp} | options: {evidence}"
     assert any(has(r, "duplicate") for r in risks), f"'Possible duplicate' risk listed. {exp} | {risks}"
 
@@ -125,6 +129,19 @@ def test_tc_084_duplicate_detection_email_phone_heuristic(signed_in, backend, ne
 def test_tc_150_duplicate_detection_normalized_match(signed_in, backend, network, dataset):
     """Duplicate detection via email+phone heuristic - normalized match"""
     _duplicate(signed_in, backend, network, dataset, "TC-150")
+
+
+@pytest.mark.req("R17.AC4")
+@pytest.mark.defect("DEF-017")
+def test_duplicate_found_beyond_first_page(signed_in, backend, network, dataset):
+    """A duplicate whose twin is not on the first page of leads is still found (R17.AC4: any org lead)"""
+    need_ai(backend)
+    lead, _, sent, risks = _risks(signed_in, backend, network, "dup_far_x")
+    assert oracle.duplicates_of(lead, dataset.org_leads()) == [backend.lead_id("dup_far_y")]
+    hints = (sent.get("options") or {}).get("computedHints") or {}
+    assert backend.lead_id("dup_far_y") in (hints.get("matchedLeadIds") or []), \
+        f"Lead Y (last lead of the org) must be matched | computedHints: {hints}"
+    assert any(has(r, "duplicate") for r in risks), risks
 
 
 @pytest.mark.tc("TC-151")
@@ -148,9 +165,12 @@ def test_tc_085_all_risks_grounded(signed_in, backend, network):
     open_analysis(signed_in, backend, "no_owner_stalled")
     rows = signed_in.analysis.section("Risks and gaps").locator("li.risk-row")
     assert rows.count() > 0, exp
+    sent = ai_request_body(network, "risks")
     for i in range(rows.count()):
-        chips = [c.strip() for c in rows.nth(i).locator(".chip").all_inner_texts()]
-        assert any(c.lower() != "risk" for c in chips), f"Each risk linked to source data. {exp} | chips: {chips}"
+        chips = [c.strip() for c in rows.nth(i).locator(".chip").all_text_contents()]
+        assert chips, f"Each risk linked to source data. {exp}"
+        bad = unknown_source_chips(chips, sent)
+        assert not bad, f"Risk chips must name a source field (DEF-006). {exp} | {bad}"
 
 
 @pytest.mark.tc("TC-086")

@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from tests.helpers import ai_request_body, direct_ai_hosts, open_analysis
+from tests.helpers import ai_request_body, direct_ai_hosts, open_analysis, unknown_source_chips
 from utils import csv_cases
 from utils import rules_oracle as oracle
 from utils.blocked import need_ai
@@ -54,14 +54,16 @@ def _decide(app, backend, button: str, tc: str, decision: str, settings):
     assert ISO_UTC.match(str(rec.get("decidedAt", ""))), f"decidedAt ISO-8601 UTC. {exp} | {rec}"
     at = datetime.fromisoformat(rec["decidedAt"].replace("Z", "+00:00"))
     assert abs((datetime.now(timezone.utc) - at).total_seconds()) < 300, "decidedAt is the click time"
-    assert rec.get("userName") == settings.credentials()[0], f"userName recorded. {exp} | {rec}"
+    assert "userName" not in rec, f"No userName in the decision record (NFR3, Q-B2). {exp} | {rec}"
+    store = str(app.storage())
+    assert settings.credentials()[0] not in store, f"User name absent from browser storage (NFR3). {exp}"
     return rec
 
 
 @pytest.mark.tc("TC-087")
 @pytest.mark.req("R18.AC1")
 @pytest.mark.defect("DEF-006")
-def test_tc_087_sufficient_data_for_nba_suggestion(signed_in, backend):
+def test_tc_087_sufficient_data_for_nba_suggestion(signed_in, backend, network):
     """Sufficient data for NBA suggestion"""
     exp = csv_cases.expected("TC-087")
     need_ai(backend)
@@ -71,8 +73,11 @@ def test_tc_087_sufficient_data_for_nba_suggestion(signed_in, backend):
     assert a.section("Next best action").locator(".nba-action").count() == 1, exp
     assert a.next_action_reason(), f"Reason shown. {exp}"
     assert a.accept_button().is_visible() and a.dismiss_button().is_visible(), f"Accept/Dismiss present. {exp}"
-    chips = a.section("Next best action").locator(".chip").count()
-    assert chips >= 1, f"Source citation included. {exp}"
+    chips = a.chips("Next best action")
+    assert chips, f"Source citation included. {exp}"
+    sent = ai_request_body(network, "next-action")
+    bad = unknown_source_chips(chips, sent)
+    assert not bad, f"Reason chips name a source field (DEF-006). {exp} | {bad}"
 
 
 @pytest.mark.tc("TC-088")
@@ -85,12 +90,12 @@ def test_tc_088_insufficient_data_for_nba(signed_in, backend):
     open_analysis(signed_in, backend, "minimal")
     a = signed_in.analysis
     assert a.next_action_label() == "", f"No invented step. {exp}"
-    assert has(a.section_text("Next best action"), "Not enough data to suggest a step"), \
+    assert has(a.section_text("Next best action"), "Not enough data for a next best action."), \
         f"Expected: {exp} | shown: {a.section_text('Next best action')}"
 
 
 @pytest.mark.tc("TC-089")
-@pytest.mark.req("R19.AC1", "R-AI3", "NFR8")
+@pytest.mark.req("R19.AC1", "R-AI3", "NFR8", "NFR3")
 def test_tc_089_accept_next_best_action(signed_in, backend, settings):
     """Accept next best action"""
     _decide(signed_in, backend, "accept", "TC-089", "accept", settings)
@@ -188,4 +193,4 @@ def test_tc_098_ai_used_for_nba_section(signed_in, backend, network):
 def test_tc_099_decision_recording_in_browser_storage(signed_in, backend, settings):
     """Decision recording in browser storage"""
     rec = _decide(signed_in, backend, "accept", "TC-099", "accept", settings)
-    assert rec["decidedAt"] and rec["userName"] and rec["leadId"], csv_cases.expected("TC-099")
+    assert rec["decidedAt"] and rec["leadId"] and "userName" not in rec, csv_cases.expected("TC-099")

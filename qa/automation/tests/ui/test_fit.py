@@ -6,7 +6,6 @@ import pytest
 from tests.helpers import block_ai_routes, direct_ai_hosts, open_analysis
 from utils import csv_cases
 from utils import rules_oracle as oracle
-from utils.blocked import blocked
 from utils.text import has, percent
 
 LABELS = {c["id"]: c["label"] for c in oracle.CONFIG["icp"]["criteria"]}
@@ -43,8 +42,7 @@ def test_tc_053_partial_icp_match_73_5(signed_in, backend):
     exp = csv_cases.expected("TC-053")
     lead, want, page = _fit(signed_in, backend, "fit_partial_example")
     assert want.score == 73.5
-    # O-6: an empty rating is "Missing" (R13.AC2); the CSV and R13 worked example say "Not available".
-    _assert_rows(page, want, exp, missing_alias=("Missing", "Not available"))
+    _assert_rows(page, want, exp)  # Q-B6: empty rating is "Missing" and left out of the score
     assert percent(page.fit_score_text()) == want.score, f"Fit score 73.5%. {exp} | shown: {page.fit_score_text()}"
     assert has(page.fit_score_text(), "Strong fit"), f"73.5% is a Strong fit (R13: 70% or more). {exp}"
 
@@ -90,7 +88,7 @@ def test_tc_057_no_icp_match_0(signed_in, backend):
     assert want.score == 0.0
     _assert_rows(page, want, exp)
     assert percent(page.fit_score_text()) == 0.0, f"Fit score: 0%. {exp}"
-    assert has(page.fit_score_text(), "Poor fit"), f"Fit level 'Poor fit'. {exp} | shown: {page.fit_score_text()}"
+    assert has(page.fit_score_text(), "Weak fit"), f"Fit level 'Weak fit'. {exp} | shown: {page.fit_score_text()}"
 
 
 def _fit_values(page):
@@ -154,7 +152,19 @@ def test_tc_115_fit_deterministic(signed_in, backend):
 
 
 @pytest.mark.req("R13.AC1")
-def test_fit_value_outside_icp_lists(signed_in, backend):
-    """A title that is not in any ICP list but contains listed words (O-3)"""
-    blocked("R13 does not define the result for values outside the ICP lists, or whether matching is "
-            "whole-value or partial text (O-3)", "BA")
+@pytest.mark.parametrize("scenario", ["fit_substring_trap", "fit_vp_sales"])
+def test_fit_value_outside_icp_lists(signed_in, backend, scenario):
+    """A filled value outside the ICP lists is No match; partial text does not match (Q-B3)"""
+    lead, want, page = _fit(signed_in, backend, scenario)
+    assert page.fit_result("Buyer role") == "No match", f"'{lead['title']}' is not a listed value (Q-B3)"
+    _assert_rows(page, want, "Q-B3")
+    assert percent(page.fit_score_text()) == want.score, f"score {want.score}% | {page.fit_score_text()}"
+    assert has(page.fit_score_text(), want.band), f"band {want.band} | {page.fit_score_text()}"
+
+
+@pytest.mark.req("R13.AC1")
+def test_fit_bands(signed_in, backend):
+    """Bands: Strong >= 70, Moderate 40-69.9, Weak < 40 (Q-B3)"""
+    for scenario in ("fit_partial_example", "fit_moderate", "fit_no_match"):
+        lead, want, page = _fit(signed_in, backend, scenario)
+        assert has(page.fit_score_text(), want.band), f"{scenario}: {want.score}% {want.band} | {page.fit_score_text()}"

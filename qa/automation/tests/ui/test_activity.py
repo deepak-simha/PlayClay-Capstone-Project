@@ -19,10 +19,13 @@ def _trends(app, backend, scenario):
 
 
 def _assert_30_day(trends, acts, exp):
+    """All three windows (cumulative, UTC calendar days: Q-B1, Q-B4)."""
     want = oracle.activity_counts(acts, utcnow())
     for ch in CHANNELS:
         assert ch in trends, f"Trend row for {ch}. {exp}"
-        assert trends[ch].d30 == want[ch][30], f"{ch} 30-day = {want[ch][30]}, shown {trends[ch].d30}. {exp}"
+        shown = (trends[ch].d30, trends[ch].d60, trends[ch].d90)
+        expect = (want[ch][30], want[ch][60], want[ch][90])
+        assert shown == expect, f"{ch} 30/60/90 expected {expect}, shown {shown}. {exp}"
     return want
 
 
@@ -33,7 +36,7 @@ def test_tc_061_full_activity_data(signed_in, backend):
     """Full activity data"""
     exp = csv_cases.expected("TC-061")
     _, acts, trends = _trends(signed_in, backend, "complete")
-    _assert_30_day(trends, acts, exp)  # 60/90 values depend on the TBD window rule (O-1)
+    _assert_30_day(trends, acts, exp)
     timeline = signed_in.analysis.activity_timeline()
     assert len([t for t in timeline if "Lead created" not in t]) >= len(acts), \
         f"Timeline lists all {len(acts)} activities. {exp} | shown {len(timeline)}"
@@ -59,7 +62,7 @@ def test_tc_062_activities_api_failure(signed_in, backend):
 
 
 @pytest.mark.tc("TC-063")
-@pytest.mark.req("R14.AC2")
+@pytest.mark.req("R14.AC2", "NFR6")
 @pytest.mark.defect("DEF-004")
 def test_tc_063_activities_api_timeout(signed_in, backend, settings):
     """Activities API timeout"""
@@ -70,7 +73,8 @@ def test_tc_063_activities_api_timeout(signed_in, backend, settings):
     deadline = time.time() + settings.timeout_wait_s
     while time.time() < deadline and not signed_in.analysis.section_error("Activity"):
         signed_in.page.wait_for_timeout(500)
-    assert "Activities could not be loaded" in signed_in.analysis.section_error("Activity"), f"Expected: {exp}"
+    shown = signed_in.analysis.section_error("Activity")
+    assert shown == oracle.CONFIG["upstream_timeout_seconds"]["message"], f"Expected: {exp} | shown: {shown}"
     assert signed_in.analysis.trends() == {}, exp
 
 
@@ -108,7 +112,7 @@ def test_tc_066_activity_only_in_30_day_window(signed_in, backend):
     _, acts, trends = _trends(signed_in, backend, "recent_only")
     _assert_30_day(trends, acts, exp)
     e = trends["Emails"]
-    assert (e.d30, e.d60, e.d90) == (5, 0, 0), f"Expected: {exp} | shown {e.d30}/{e.d60}/{e.d90}"
+    assert (e.d30, e.d60, e.d90) == (5, 5, 5), f"Expected: {exp} | shown {e.d30}/{e.d60}/{e.d90}"
 
 
 @pytest.mark.tc("TC-067")
@@ -120,6 +124,14 @@ def test_tc_067_activity_boundary_at_30_days(signed_in, backend):
     assert trends["Emails"].d30 == 1, f"Day 29 activity in 30-day count. {exp}"
     assert trends["Calls"].d30 == 0, f"Day 31 activity NOT in 30-day count. {exp}"
     assert trends["Calls"].d60 == 1, f"Day 31 activity in 60-day count. {exp}"
+
+
+@pytest.mark.req("R14.AC1")
+def test_activity_window_edge_day_30(signed_in, backend):
+    """An activity exactly 30 UTC calendar days ago is inside the 30-day window (Q-B4)"""
+    _, acts, trends = _trends(signed_in, backend, "boundary_30_edge")
+    assert trends["Emails"].d30 == 1, "Day-30 email counted in the 30-day window"
+    assert trends["Calls"].d30 == 0 and trends["Calls"].d60 == 1, "Day-31 call only from the 60-day window"
 
 
 @pytest.mark.tc("TC-068")

@@ -65,11 +65,13 @@ def test_tc_121_ai_statement_validation(signed_in, backend):
     a = signed_in.analysis
     summary = a.statements("AI summary")
     assert summary and all(c >= 1 for _, c in summary), f"Summary statements cite sources. {exp}"
-    reason_chips = a.section("Next best action").locator(".chip").count()
+    reason_chips = a.chips("Next best action")
     risk_rows = a.section("Risks and gaps").locator("li.risk-row")
-    risk_sources = [r.locator(".chip:not(.risk)").count() for r in risk_rows.all()]
-    assert reason_chips >= 1 and all(n >= 1 for n in risk_sources), \
+    risk_sources = [[c.strip() for c in r.locator(".chip").all_text_contents()] for r in risk_rows.all()]
+    assert reason_chips and all(risk_sources), \
         f"All AI statements (summary, risks, next action) have source citations. {exp}"
+    generic = [c for c in a.chips("AI summary") + reason_chips + sum(risk_sources, []) if c in ("Lead field", "Risk")]
+    assert not generic, f"Citations name the actual field (DEF-006). {exp} | {generic}"
 
 
 @pytest.mark.tc("TC-122")

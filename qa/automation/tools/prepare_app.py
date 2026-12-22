@@ -56,11 +56,11 @@ MUTATIONS: dict[str, tuple[str, str, str, str]] = {
         '<button type="button" class="pc-btn">Edit</button><span class="owner-label"',
         "Write control 'Edit' visible on Lead Details (R9)",
     ),
-    "decision_without_user": (
+    "decision_stores_user": (
         "src/app/features/lead-analysis/analysis/next-action-decision.service.ts",
-        "userName: this.auth.getUserName() ?? 'unknown',",
-        "userName: '',",
-        "Decision record has no userName (R19)",
+        "      decidedAt: new Date().toISOString(),\n",
+        "      decidedAt: new Date().toISOString(),\n      ...({ userName: 'qa-mutant-user' } as object),\n",
+        "Decision record stores userName (NFR3, Q-B2)",
     ),
     "company_column_shows_email": (
         "src/app/features/leads/leads.component.ts",
@@ -74,11 +74,23 @@ MUTATIONS: dict[str, tuple[str, str, str, str]] = {
         "map(() => true),",
         "Route guard does not redirect to sign-in (R3)",
     ),
-    "lead_age_rounds_up": (
+    "lead_age_off_by_one": (
         "src/app/features/lead-analysis/analysis/snapshot.service.ts",
-        "Math.max(0, Math.floor((Date.now() - createdMs)",
-        "Math.max(0, Math.ceil((Date.now() - createdMs)",
-        "Lead age rounded up (R12)",
+        "utcCalendarDaysAgo(createdMs)",
+        "utcCalendarDaysAgo(createdMs) + 1",
+        "Lead age one day too high (R12, Q-B4)",
+    ),
+    "window_edge_exclusive": (
+        "src/app/core/models/utc-calendar.ts",
+        "return daysAgo >= 0 && daysAgo <= windowDays;",
+        "return daysAgo >= 0 && daysAgo < windowDays;",
+        "Day 30 left out of the 30-day window (R14, Q-B4)",
+    ),
+    "page_size_20": (
+        "src/app/features/leads/leads.component.ts",
+        "const PAGE_SIZE = 30;",
+        "const PAGE_SIZE = 20;",
+        "Leads page size 20 instead of 30 (R5)",
     ),
     "username_in_local_storage": (
         "src/app/core/auth/auth.service.ts",

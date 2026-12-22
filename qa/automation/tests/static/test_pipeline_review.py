@@ -53,7 +53,3 @@ def test_spa_source_has_no_aws_keys_or_playclay_urls():
     assert hits == [], f"Secrets or PlayClay endpoints in SPA source: {hits}"
 
 
-@pytest.mark.req("NFR6")
-def test_nfr6_availability():
-    """NFR6 availability has no requirement yet"""
-    pytest.skip("BLOCKED: NFR6 availability is 'to be defined' (Q9) (owner: PO / tech lead)")

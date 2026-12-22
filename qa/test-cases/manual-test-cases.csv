@@ -10,7 +10,7 @@ MT-001,TC-001,Authentication & Session,Functional,High,R1.AC1,US-01,Valid sign-i
 MT-002,TC-002 / TC-004,Authentication & Session,Negative,High,R1.AC2,US-01,Required-field validation on the sign-in form,Sign-in page displayed,"1. Leave username empty and enter a valid password; click Sign In
 2. Note the validation message
 3. Clear the message, leave both fields empty; click Sign In again
-4. Note the validation messages","- Username empty: 'Username is required' shown before any API call
+4. Note the validation messages","- Username empty: 'User name is required' shown before any API call
 - Both fields empty: both required-field messages shown together
 - User stays on the sign-in page in every case
 - Network tab shows no request to /v1/auth/login",userName: (empty); password: <QA_PASSWORD> then (empty),Browser DevTools (Network tab),,Not Run,,,Client-side validation only; no BFF round-trip
@@ -68,7 +68,7 @@ MT-011,TC-018 / TC-020,Leads Page,Edge,Medium,R5.AC2,US-03,Missing lead fields r
 2. Navigate to the Leads page
 3. Locate the incomplete lead row
 4. Inspect each affected cell","- The lead still appears in the list
-- Empty fields render blank or 'Not available'
+- Empty name renders 'Unnamed lead'; other empty fields render blank or 'Not available'
 - Populated fields render normally
 - No invented or placeholder values are shown","Lead missing lead_name, email and owner",Staging environment,,Not Run,,,Missing-data honesty rule
 MT-012,TC-023,Leads Page,Edge,Medium,R7.AC1,US-03,Empty org shows the no-leads empty state,User signed in; org returns zero leads,"1. Sign in successfully
@@ -77,7 +77,7 @@ MT-012,TC-023,Leads Page,Edge,Medium,R7.AC1,US-03,Empty org shows the no-leads e
 - No error state or red banner is shown",orgId with total: 0 leads,Staging environment with an empty test org,,Not Run,,,Empty vs error state distinction
 MT-013,TC-024,Leads Page,Negative,High,R7.AC2,US-03,"Leads API failure shows a clear error, not a broken table",User signed in; PlayClay Leads API forced to fail (staging fault or mock),"1. Sign in successfully
 2. Open the Leads page while the Leads API is failing
-3. Observe the page content","- Error message displays the API statusDescription (Q5) or 'Leads could not be loaded'
+3. Observe the page content","- Error message displays the API statusDescription (Q5) or 'Unable to reach the service' (timeout)
 - No partial or stale lead rows are rendered
 - The page chrome and navigation remain usable",Leads API: statusCode 1500 / statusDescription 'Internal server error',Fault-injected staging or mocked BFF route,,Not Run,,,Downstream failure handling
 MT-014,TC-137 / TC-148 / TC-033,Leads Page,UI-Visual,High,R9.AC1,US-03,Leads page contains no write controls,User signed in on the Leads page,"1. Sign in successfully
@@ -137,7 +137,7 @@ MT-021,TC-147,Lead Details,UI-Visual,Medium,R8.AC4,US-05,Next up panel shows the
 - A clean empty state appears when there is no such activity",leadId with an upcoming activity,design.md section 6.3.2,,Not Run,,,
 MT-022,TC-030,Lead Details,Edge,Medium,R8.AC2,US-05,Lead with no activities shows the timeline empty state,Lead exists with fields but zero activities,"1. Sign in successfully
 2. Navigate to /leads/{leadId} for the prepared lead","- Lead fields render normally
-- Timeline shows 'There is no activity'
+- Timeline shows 'No activity yet'
 - Next up panel shows its empty state
 - Other sections are unaffected",leadId with 0 activities,Staging environment,,Not Run,,,Partial-data page
 MT-023,TC-031,Lead Details,Negative,High,R8.AC3,US-05,Activities API failure does not break the rest of the page,Lead exists; Activities API forced to fail,"1. Sign in successfully
@@ -205,7 +205,7 @@ MT-035,TC-052 / TC-057,Fit,Functional,High,R13.AC1,US-07,Fit section renders ful
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Read the Fit section for the perfect-match lead
 4. Repeat for the no-match lead","- Perfect match: every ICP field shows 'Match' and the fit score is 100%
-- No match: every field shows 'No match', score is 0%, level reads 'Poor fit'
+- No match: every field shows 'No match', score is 0%, level reads 'Weak fit'
 - Scores are identical on repeated loads (deterministic)",Perfect lead: Manufacturing / CEO / Referral / Working / Hot; no-match lead: Non-profit / Intern / Cold call / Unqualified / Cold,Staging environment,,Not Run,,,ICP rules v1.0 per design.md section 5.1
 MT-036,TC-053,Fit,Functional,High,R13,US-07,Partial match shows per-field verdicts and the correct score,Lead is Manufacturing / Sales Manager / Webinar / Working / rating null,"1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
@@ -237,7 +237,7 @@ MT-041,TC-061 / TC-066,Activity,Functional,High,R14.AC1,US-07,Activity counts ar
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Read the 30/60/90-day counts for each channel
 4. Compare against the prepared activity fixture","- Timeline lists the activities present
-- Per-channel 30/60/90-day counts match the fixture exactly
+- Per-channel 30/60/90-day counts match the fixture exactly (cumulative: last 30/60/90 UTC calendar days, Q-B1)
 - Counts change only when the underlying window changes","Fixture: 10 emails, 5 calls, 3 meetings, 8 notes spread over 90 days; plus a lead with 5 emails only in the last 30 days",Staging environment with seeded activities,,Not Run,,,Deterministic aggregation (no AI)
 MT-042,TC-064 / TC-065,Activity,Edge,Medium,R15,US-07,Zero-activity and partial-channel states render correctly,One lead has zero activities; another has emails and calls but no meetings or notes,"1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
@@ -271,7 +271,7 @@ MT-046,TC-075,AI Summary,Functional,High,R-AI1,US-08,Every summary claim links t
 MT-047,TC-072 / TC-076 / TC-088,AI Summary,Edge,Medium,R16.AC2 / R16.AC3 / R-AI2,US-08,Insufficient and partial data produce honest AI output,"One lead has only name and email; another lacks title, industry and phone","1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Read the AI summary for the minimal lead
-4. Repeat for the partial-data lead","- Minimal lead: summary shows 'Not enough data to summarize' with no invented facts
+4. Repeat for the partial-data lead","- Minimal lead: summary shows 'Not enough data for an AI summary.' with no invented facts
 - Partial lead: summary states which data is missing
 - Partial lead: no inferred or guessed facts appear","Lead with only lead_name and email; lead missing title, industry and phone",Staging environment,,Not Run,,,
 MT-048,TC-071,AI Summary,Edge,Medium,R16.AC2 / R-AI5,US-08,Ungrounded AI statements are withheld,A staged AI response contains one statement with no source link,"1. Sign in successfully
@@ -325,7 +325,7 @@ MT-056,TC-094 / TC-096,Risks and Gaps,Security-Tool,Critical,R22.AC2 / NFR4,US-0
 5. Inspect the BFF-to-Bedrock request payload","- gender, email and phone are absent from the model payload
 - Case variants (GENDER, Email, PHONE) are also stripped (case-insensitive matching)
 - Deny-list applied before the Bedrock call per design.md section 5.5 (Q13)",Lead with gender: Male; email: test@example.com; phone: 555-1234 (plus mixed-case key variants),BFF payload capture or staging proxy logs,,Not Run,,,Covers the Q13 deny-list for AI sections
-MT-057,TC-087 / TC-092,Next Best Action,Functional,High,R18.AC1,US-09,"NBA section shows exactly one fixed-list step with reason and actions",Lead has complete data and activity,"1. Sign in successfully
+MT-057,TC-087 / TC-092,Next Best Action,Functional,High,R18.AC1,US-09,NBA section shows exactly one fixed-list step with reason and actions,Lead has complete data and activity,"1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Read the Next best action section
 4. Repeat for several different leads","- Exactly one suggested step is displayed
@@ -335,20 +335,20 @@ MT-057,TC-087 / TC-092,Next Best Action,Functional,High,R18.AC1,US-09,"NBA secti
 MT-058,TC-088 / TC-095,Next Best Action,Edge,Medium,R18.AC2 / R22.AC3,US-09,Insufficient or partial data yields an honest NBA state,One lead has only name and email; another's Activities API returns nothing,"1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Read the NBA section for the minimal lead
-4. Repeat for the lead without activity data","- Minimal lead shows 'Not enough data to suggest a step'
+4. Repeat for the lead without activity data","- Minimal lead shows 'Not enough data for a next best action.'
 - No step outside the fixed list is invented
 - Partial-data lead's section states that activity data is missing and bases output on available fields only",Lead with only lead_name and email; lead with 0 or failed activities,Staging environment,,Not Run,,,
 MT-059,TC-089 / TC-097 / TC-099,Next Best Action,Functional,High,R19.AC1 / NFR8,US-09,Accepting the suggestion records the full audit record,Next best action is displayed,"1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Click Accept on the suggested action
 4. Open DevTools > Application > Local Storage and inspect the recorded entry","- A confirmation is shown
-- The stored decision includes leadId, suggestedActionId, decidedAt (ISO-8601 UTC), userName and the decision value 'accept'
+- The stored decision includes leadId, suggestedActionId, decidedAt (ISO-8601 UTC) and the decision value 'accept'; no userName is stored (NFR3, Q-B2)
 - The entry persists in browser localStorage per design.md section 5.4 (Q7)",leadId: lead-001; suggestedActionId: schedule_first_call,Browser DevTools (Application > Local Storage),,Not Run,,,
 MT-060,TC-090,Next Best Action,Functional,High,R19.AC2,US-09,Dismissing the suggestion records the dismiss decision,Next best action is displayed,"1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Click Dismiss on the suggested action
 4. Inspect the localStorage decision entry","- A confirmation is shown
-- The stored decision records 'dismiss' with leadId, suggestedActionId, decidedAt (ISO-8601 UTC) and userName",leadId: lead-001; suggestedActionId: send_follow_up_email,Browser DevTools (Application > Local Storage),,Not Run,,,
+- The stored decision records 'dismiss' with leadId, suggestedActionId, decidedAt (ISO-8601 UTC); no userName is stored (NFR3, Q-B2)",leadId: lead-001; suggestedActionId: send_follow_up_email,Browser DevTools (Application > Local Storage),,Not Run,,,
 MT-061,TC-091,Next Best Action,Negative,Medium,R19.AC3,US-09,Storage failure shows 'Decision was not recorded',Next best action displayed; localStorage write forced to fail (storage quota or disabled),"1. Sign in successfully
 2. Navigate to /leads/{leadId}/analysis for the prepared lead
 3. Block or exhaust localStorage

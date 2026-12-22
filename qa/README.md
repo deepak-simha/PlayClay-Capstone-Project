@@ -110,7 +110,7 @@ results per mode, traceability numbers, key checks, open defects with owners, BL
 items and what was not tested. Give **Go** when no High defect is open, every
 Must AC is passed or accepted, the AI sections and hosted BFF were tested on dev, and
 the sponsor accepts any remaining Medium/Low items. Otherwise give **No-go** with
-the reasons. The current draft verdict is **No-go** (see the report).
+the reasons. The current draft verdict: Go for staging once DEF-016/017 are fixed and the hosted-BFF run passes (see the report).
 
 ## 7. Still needed from others
 
@@ -121,9 +121,8 @@ the reasons. The current draft verdict is **No-go** (see the report).
 | QA staging account for `QA_USER` / `QA_PASSWORD`; `dev` environment and `QA_SPA_URL` variable | sponsor / repo admin |
 | Real lead ids per scenario (`dev-lead-ids.json`) | BA + QA |
 | Activity API sample response and `activity_type` values | developers / API owner |
-| Rulings: 30/60/90 windows, fit bands and matching, time zone, message wording, NFR3 vs R19, timeout and session values, security NFR, NFR6/NFR7 | BA / PO |
-| Fix the R13 worked example ("Not available" vs Missing) | BA |
-| `data-testid` attributes (`docs/testids.md`) | developers |
-| Fixes for DEF-001, 003, 004, 005, 006, 007, 008, 012, 013, 015 | developers |
-| Details of the "matching bug" mentioned in the O-3 reply | developers |
-| G2 / G3 approvals | sponsor, BA, tech lead |
+| `data-testid` attributes (`docs/testids.md`), optional | developers |
+| Fixes for DEF-016 (accessible name) and DEF-017 (duplicate scan beyond page 1) | developers |
+| QA lead and security reviewer sign-off | QA lead, security reviewer |
+
+The round-2 status (what was fixed, what is open, what we wait for) is in `docs/developer-issues.md`.

@@ -15,6 +15,17 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def days_ago_at(now: datetime, offset_min: int, seq: int = 0) -> datetime:
+    """Timestamp on the UTC date `offset_min // 1440` days before today, early in that day.
+
+    UTC calendar days (Q-B4) then equal the elapsed whole days, so boundary
+    scenarios (7 days, 29/31 days, lead age) are exact at any time of day.
+    """
+    midnight = now.astimezone(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    ts = midnight - timedelta(days=offset_min // (24 * 60)) + timedelta(minutes=1, seconds=seq)
+    return min(ts, now - timedelta(seconds=1)) if offset_min >= 0 else ts
+
+
 def iso(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -31,7 +42,7 @@ class Scenario:
     def lead(self, now: datetime | None = None, patch: dict | None = None) -> dict:
         now = now or utcnow()
         rec = json.loads(json.dumps(self.raw["record"]))
-        rec["created_date"] = iso(now - timedelta(minutes=self.raw["created_offset_min"]))
+        rec["created_date"] = iso(days_ago_at(now, self.raw["created_offset_min"]))
         rec.update(patch or {})
         return rec
 
@@ -48,7 +59,7 @@ class Scenario:
                 "status": a["status"],
                 "is_closed": a["status"] == "Completed",
                 "is_active": a["status"] != "Completed",
-                "start_date": iso(now - timedelta(minutes=a["offset_min"])),
+                "start_date": iso(days_ago_at(now, a["offset_min"], i)),
                 "lead_id": self.lead_id,
                 "org_id": self.raw["record"].get("org_id"),
                 "owner": owner,

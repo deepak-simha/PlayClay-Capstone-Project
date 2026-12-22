@@ -165,12 +165,20 @@ add("status_working", base_lead("qa-lead-033", "Cam Dorsey", lead_status="Workin
 add("upcoming_activity", base_lead("qa-lead-034", "Dee Easton"), 30,
     acts([("call", 1)]) + [{"activity_type": "meeting", "offset_min": -2 * DAY, "status": "Open",
                             "description": "Planned discovery meeting"}])
+add("fit_vp_sales", base_lead("qa-lead-035", "Eli Foster", title="VP Sales"), 30, acts([("call", 1)]),
+    "Q-B3: 'VP Sales' does not match 'VP' -> No match")
+add("fit_moderate", base_lead("qa-lead-036", "Fern Gale", industry="Retail", title="Sales Manager",
+                              enquiry_source="Webinar", lead_source="Webinar", lead_status="Open", rating="Warm"),
+    30, acts([("call", 1)]), "all Partial -> 50% Moderate fit")
+add("boundary_30_edge", base_lead("qa-lead-037", "Gus Harlow"), 40, acts([("email", 30), ("call", 31)]),
+    "email exactly 30 UTC days ago, call 31")
 add("other_tenant", {**base_lead("qa-lead-099", "Other Tenant Person"), "org_id": OTHER_ORG}, 10, [],
     "belongs to another organisation; must never be shown")
 
 # Leads that list-page tests look for must be on page 1 (page size 20 or 30).
 FIRST = ["filter_john_doe_acme", "filter_jane_smith_tech", "filter_john_johnson", "filter_john_smith_tech",
-         "filter_jane_doe_acme", "complete", "missing_name", "missing_company", "multi_missing", "xss_name"]
+         "filter_jane_doe_acme", "complete", "missing_name", "missing_company", "multi_missing", "xss_name",
+         "dup_x", "dup_y"]
 SCEN.sort(key=lambda s: FIRST.index(s["scenario"]) if s["scenario"] in FIRST else len(FIRST))
 
 # --- filler leads (random, synthetic) to give the org 1037 leads (TC-026)
@@ -186,25 +194,17 @@ for i in range(1037 - n_org):
                     rating=rng.choice(["Hot", "Warm", "Cold", ""]), title=rng.choice(["CEO", "VP", "Sales Manager", "Intern", ""]))
     add("filler", rec, rng.uniform(1, 700), [])
 
+# Duplicate pair where lead Y is the last lead of the org (far beyond page 1), R17.AC4.
+add("dup_far_x", base_lead("qa-lead-038", "Hale Ingram", email="far.pair@acme-qa.example", phone="555-0188"), 30,
+    acts([("call", 1)]))
+add("dup_far_y", base_lead("qa-lead-039", "Hale Ingram-Second", email="FAR.PAIR@acme-qa.example ",
+                           phone="(555) 0188"), 20, acts([("call", 1)]))
+
 
 def materialize(s: dict, now: datetime) -> tuple[dict, list[dict]]:
-    rec = dict(s["record"])
-    rec["created_date"] = (now - timedelta(minutes=s["created_offset_min"])).isoformat().replace("+00:00", "Z")
-    out = []
-    for i, a in enumerate(s["activities"], start=1):
-        out.append({
-            "_id": f"{rec['_id']}-act-{i:03d}",
-            "activity_type": a["activity_type"],
-            "description": a["description"],
-            "status": a["status"],
-            "is_closed": a["status"] == "Completed",
-            "is_active": a["status"] != "Completed",
-            "start_date": (now - timedelta(minutes=a["offset_min"])).isoformat().replace("+00:00", "Z"),
-            "lead_id": rec["_id"],
-            "org_id": rec.get("org_id"),
-            "owner": OWNER,
-        })
-    return rec, out
+    from utils.data_loader import Scenario
+    sc = Scenario(s["scenario"], s)
+    return sc.lead(now), sc.activities(now)
 
 
 def expected_rows(now: datetime) -> list[dict]:

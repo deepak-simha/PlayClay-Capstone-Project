@@ -29,11 +29,13 @@ DETECTORS: dict[str, list[str]] = {
     "no_activity_text_changed": [T + "test_activity.py::test_tc_064_no_activity_at_all"],
     "logout_skips_bff": [T + "test_authentication.py::test_tc_014_user_signs_out_successfully"],
     "edit_button_added": [T + "test_lead_details.py::test_lead_details_read_only_with_analyse_button"],
-    "decision_without_user": [T + "test_next_best_action.py::test_tc_089_accept_next_best_action"],
+    "decision_stores_user": [T + "test_next_best_action.py::test_tc_089_accept_next_best_action"],
     "company_column_shows_email": [T + "test_leads.py::test_tc_017_display_leads_list_with_all_fields"],
     "guard_lets_anyone_in": [T + "test_authentication.py::test_tc_012_direct_url_to_lead_details_with_no_session",
                              T + "test_authentication.py::test_tc_013_direct_url_to_lead_analysis_with_no_session"],
-    "lead_age_rounds_up": [T + "test_snapshot.py::test_tc_048_lead_age_calculation_45_days"],
+    "lead_age_off_by_one": [T + "test_snapshot.py::test_tc_048_lead_age_calculation_45_days"],
+    "window_edge_exclusive": [T + "test_activity.py::test_activity_window_edge_day_30"],
+    "page_size_20": [T + "test_leads.py::test_tc_026_large_lead_list"],
     "username_in_local_storage": [T + "test_authentication.py::test_tc_016_credentials_not_stored_in_browser"],
 }
 BACKEND_BUGS: dict[str, tuple[str, list[str]]] = {

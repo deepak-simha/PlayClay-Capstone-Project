@@ -11,7 +11,7 @@ TC-002,Authentication,Negative,High,R1.AC2,US-01,Sign-in with empty username,Sig
 2. Leave username field empty
 3. Enter password: <QA_PASSWORD>
 4. Click Sign In button","1. No sign-in attempt made
-2. Client-side validation error shown: ""Username is required""
+2. Client-side validation error shown: ""User name is required""
 3. User remains on sign-in page",,Not Run,"userName: (empty)
 password: <QA_PASSWORD>",Can Automate,Client-side validation before API call
 TC-003,Authentication,Negative,High,R1.AC2,US-01,Sign-in with empty password,Sign-in page displayed,"1. Navigate to sign-in page
@@ -53,7 +53,7 @@ password: <QA_PASSWORD>",Can Automate,Network failure handling
 TC-008,Authentication,Edge,High,R2.AC2,US-01,Authentication Service timeout,Sign-in page displayed; Auth Service responds slowly,"1. Simulate PlayClay Login API timeout (>30s)
 2. Enter valid credentials
 3. Click Sign In button","1. Timeout error after 30 seconds
-2. Error message shown
+2. Error message shown: ""Unable to reach the service""
 3. User remains on sign-in page",,Not Run,"userName: <QA_USER>
 password: <QA_PASSWORD>
 timeout: 30s",Can Automate,Timeout handling
@@ -109,7 +109,7 @@ TC-017,Leads,Positive,High,R5.AC1,US-03,Display leads list with all fields,User 
 - Created date",,Not Run,Multiple leads in org,Can Automate,BFF proxies PlayClay Leads API (R23)
 TC-018,Leads,Edge,Medium,R5.AC2,US-03,Lead with missing name,User signed in; API returns lead with empty name via BFF,"1. Sign in successfully
 2. Navigate to Leads page with lead missing name","1. Lead still appears in list
-2. Name field shows blank or ""Not available""
+2. Name shows ""Unnamed lead"" (official copy, Q-B5)
 3. No invented/placeholder name shown
 4. Other fields display normally",,Not Run,Lead with empty lead_name,Can Automate,Missing field handling
 TC-019,Leads,Edge,Medium,R5.AC2,US-03,Lead with missing company,User signed in; API returns lead with empty company via BFF,"1. Sign in successfully
@@ -118,7 +118,7 @@ TC-019,Leads,Edge,Medium,R5.AC2,US-03,Lead with missing company,User signed in; 
 3. Other fields display normally",,Not Run,Lead with empty company,Can Automate,Missing field handling
 TC-020,Leads,Edge,Medium,R5.AC2,US-03,Lead with multiple missing fields,User signed in; API returns lead missing name email owner via BFF,"1. Sign in successfully
 2. Navigate to Leads page","1. Lead appears in list
-2. Missing fields show blank or ""Not available""
+2. Missing name shows ""Unnamed lead""; other missing fields show blank or ""Not available""
 3. Populated fields display normally
 4. No invented values shown",,Not Run,"Lead missing:
 - lead_name
@@ -149,7 +149,7 @@ statusDescription: ""Internal server error""",Can Automate,API error handling
 TC-025,Leads,Negative,High,R7.AC2,US-03,Lead Information API timeout,User signed in; Lead Information API times out,"1. Sign in successfully
 2. Simulate PlayClay Leads API timeout
 3. Navigate to Leads page","1. BFF timeout calling PlayClay
-2. Error message: ""Leads could not be loaded""
+2. Error message: ""Unable to reach the service""
 3. No lead rows displayed",,Not Run,API timeout: >30s,Can Automate,Timeout handling
 TC-026,Leads,Edge,Medium,R5,US-03,Large lead list,User signed in; API returns 1000+ leads via BFF,"1. Sign in with org having 1000+ leads
 2. Navigate to Leads page","1. First page of 30 leads displayed
@@ -171,7 +171,7 @@ TC-028,Leads,Security,High,NFR5,US-12,Data source validation,User signed in and 
 4. No direct database access",,Not Run,Network monitoring enabled,Can Automate,BFF architecture validation (R23)
 TC-030,Lead Details,Edge,Medium,R8.AC2,US-05,Lead with no activities,User signed in; lead exists but has no activities,"1. Sign in successfully
 2. Navigate to lead with no activities","1. Lead fields displayed
-2. Timeline shows: ""There is no activity""
+2. Timeline shows: ""No activity yet""
 3. No activity in Next up panel
 4. Other sections display normally",,Not Run,leadId with 0 activities,Can Automate,Empty activity state
 TC-031,Lead Details,Negative,High,R8.AC3,US-05,Activities API failure,User signed in; lead exists but Activities API fails,"1. Sign in successfully
@@ -184,7 +184,7 @@ Activities API: failure",Can Automate,Partial failure handling (R21)
 TC-032,Lead Details,Negative,High,R8.AC3,US-05,Activities API timeout,User signed in; lead exists but Activities API times out,"1. Sign in successfully
 2. Navigate to Lead Details
 3. Simulate Activities API timeout","1. Lead fields displayed
-2. Timeline shows error: ""Activities could not be loaded""
+2. Timeline shows error: ""Unable to reach the service""
 3. Page remains functional",,Not Run,"leadId: lead-001
 Activities API: timeout",Can Automate,Timeout handling
 TC-034,Lead Details,Security,High,R9.AC2,US-05,No mutating API calls,User navigating Lead Details,"1. Sign in successfully
@@ -274,7 +274,7 @@ TC-053,Fit,Positive,High,R13,US-07,Partial ICP match - 73.5%,Lead: Manufacturing
 2. Buyer role: Partial (Sales Manager)
 3. Lead source: Partial (Webinar)
 4. Status: Match (Working)
-5. Rating: Not available
+5. Rating: Missing (left out of the score)
 Fit score: ~73.5%
 Calculation: (25+12.5+10+15)/85 = 73.5%",,Not Run,"Lead per R13 example:
 - Industry: Manufacturing
@@ -304,7 +304,7 @@ TC-057,Fit,Positive,Medium,R13,US-07,No ICP match - 0%,Lead: Non-profit Intern C
 2. Navigate to Lead Analysis
 3. View Fit section","1. Each ICP field shows ""No match""
 2. Fit score: 0%
-3. Fit level: ""Poor fit""",,Not Run,"Lead with:
+3. Fit level: ""Weak fit""",,Not Run,"Lead with:
 - Industry: Non-profit
 - Title: Intern
 - Source: Cold call
@@ -357,7 +357,7 @@ TC-062,Activity,Negative,High,R14.AC2,US-07,Activities API failure,Valid lead; A
 Activities API: failure",Can Automate,API failure handling
 TC-063,Activity,Negative,High,R14.AC2,US-07,Activities API timeout,Valid lead; Activities API times out,"1. Sign in successfully
 2. Simulate Activities API timeout
-3. Navigate to Lead Analysis","1. Error message: ""Activities could not be loaded""
+3. Navigate to Lead Analysis","1. Error message: ""Unable to reach the service""
 2. No activity data shown
 3. Section remains in page",,Not Run,"leadId: lead-001
 Activities API: timeout",Can Automate,Timeout handling
@@ -379,8 +379,9 @@ TC-065,Activity,Edge,Medium,R15.AC2,US-07,Partial channel activity,Lead has emai
 TC-066,Activity,Edge,Medium,R14,US-07,Activity only in 30-day window,Lead has 5 emails in last 30 days none in 60/90,"1. Sign in with recent activity lead
 2. Navigate to Lead Analysis
 3. View Activity section","1. 30-day: 5 emails
-2. 60-day: 0
-3. 90-day: 0
+2. 60-day: 5
+3. 90-day: 5
+(cumulative windows, Q-B1)
 Counts correct per time window",,Not Run,"Activities:
 - Last 30 days: 5 emails
 - 31-60 days: 0
@@ -421,7 +422,7 @@ TC-071,AI Summary,Edge,Medium,R16.AC2 R-AI5,US-08,AI statement without source,AI
 Only grounded statements shown",,Not Run,AI output with unlinked statement,Can Automate,Validation logic
 TC-072,AI Summary,Edge,Medium,R16.AC3 R-AI2,US-08,Insufficient data for summary,Lead has only name and email,"1. Sign in with minimal lead
 2. Navigate to Lead Analysis
-3. View AI summary section","1. Message: ""Not enough data to summarize""
+3. View AI summary section","1. Message: ""Not enough data for an AI summary.""
 2. No inferred facts
 3. No invented information
 4. Clear indication of insufficient data",,Not Run,"Lead with only:
@@ -530,7 +531,7 @@ TC-087,Next Best Action,Positive,High,R18.AC1,US-09,Sufficient data for NBA sugg
 4. Accept/Dismiss buttons present",,Not Run,leadId: lead-001 (complete),Can Automate,Q4 fixed list validation
 TC-088,Next Best Action,Edge,Medium,R18.AC2 R-AI2,US-09,Insufficient data for NBA,Lead has only name and email,"1. Sign in with minimal lead
 2. Navigate to Lead Analysis
-3. View Next best action section","1. Message: ""Not enough data to suggest a step""
+3. View Next best action section","1. Message: ""Not enough data for a next best action.""
 2. No invented step outside fixed list
 3. Clear insufficient data indication",,Not Run,"Lead with only:
 - lead_name
@@ -542,7 +543,7 @@ TC-089,Next Best Action,Positive,High,R19.AC1,US-09,Accept next best action,Next
    - leadId
    - suggestedActionId
    - decidedAt (ISO-8601 UTC)
-   - userName
+   - no userName stored (NFR3, Q-B2)
 2. Confirmation shown
 3. Stored in browser localStorage",,Not Run,"leadId: lead-001
 suggestedActionId: schedule_first_call",Can Automate,Q7 audit fields per design.md §5.4
@@ -553,7 +554,7 @@ TC-090,Next Best Action,Positive,High,R19.AC2,US-09,Dismiss next best action,Nex
    - leadId
    - suggestedActionId
    - decidedAt (ISO-8601 UTC)
-   - userName
+   - no userName stored (NFR3, Q-B2)
 2. Confirmation shown
 3. Stored in browser localStorage",,Not Run,"leadId: lead-001
 suggestedActionId: send_follow_up_email",Can Automate,Q7 audit fields per design.md §5.4
@@ -617,7 +618,7 @@ TC-097,Next Best Action,Positive,Medium,R-AI3 NFR8,US-09,Decision logged with me
 - decision (accept/dismiss)
 - suggestedActionId
 - decidedAt
-- userName",,Not Run,leadId: lead-001,Can Automate,Q7 metadata per design.md §5.4
+- no userName (NFR3, Q-B2)",,Not Run,leadId: lead-001,Can Automate,Q7 metadata per design.md §5.4
 TC-098,Next Best Action,Positive,High,R-AI4 R-AI6,US-09,AI used for NBA section,Valid lead,"1. Sign in successfully
 2. Navigate to Lead Analysis
 3. Monitor network traffic","1. BFF POST /v1/analysis/next-action called
@@ -628,8 +629,8 @@ TC-099,Next Best Action,Positive,Medium,NFR8,US-09,Decision recording in browser
 3. Accept next action
 4. Inspect localStorage","Decision recorded with:
 - timestamp
-- user (userName)
 - lead ID
+- no userName (NFR3, Q-B2)
 In browser localStorage",,Not Run,leadId: lead-001,Can Automate,Local storage audit
 TC-101,Performance,Performance,High,NFR2,US-07,Analysis freshness - 10 min,Lead data or activity changed 10 minutes ago,"1. Update lead data
 2. Wait 10 minutes
@@ -756,7 +757,7 @@ TC-124,Security,Security,Critical,Multiple,Multiple,XSS attempt in lead data,Lea
 TC-125,Security,Edge,Medium,Multiple,Multiple,Very long input strings,Sign-in form,"1. Navigate to sign-in page
 2. Enter username with 10000 characters
 3. Submit form","1. Input validated
-2. Error shown or input truncated
+2. Error shown or input truncated (max 128 characters; ""User name is too long"", NFR11)
 3. No crash or hang
 4. Application remains functional",,Not Run,Username: 10000 chars,Can Automate,Input validation
 TC-131,Authentication,Positive,High,R1 R23,US-01,Sign-in with correct Login API fields via BFF,Sign-in page displayed,"1. Navigate to sign-in page

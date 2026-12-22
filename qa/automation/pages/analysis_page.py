@@ -125,6 +125,9 @@ class AnalysisPage(BasePage):
             out.append((_t(li.locator("p").first.inner_text()), li.locator(L.CHIP).count()))
         return out
 
+    def chips(self, section: str) -> list[str]:
+        return [_t(c) for c in self.section(section).locator(L.CHIP).all_text_contents()]
+
     def risks(self) -> list[str]:
         return [_t(t) for t in self.section("Risks and gaps").locator(L.RISK_ROWS).all_inner_texts()]
 

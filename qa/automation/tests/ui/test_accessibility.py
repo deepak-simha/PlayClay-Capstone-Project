@@ -1,8 +1,8 @@
-"""Accessibility (report only: NFR7 has no pass criteria yet, O-12).
+"""Accessibility: NFR7 (WCAG 2.2 AA on the four v1 pages; Q-B8).
 
-axe-core WCAG 2.1 A/AA scan of the four pages. Violations are attached to the
-Allure report and written to reports/a11y/. The test fails only if the scan
-cannot run, or if text meant for screen readers is visible on screen.
+axe-core scan with the WCAG 2.0/2.1/2.2 A and AA rules. Any violation fails the
+test. Results are attached to Allure and written to reports/a11y/. Text meant
+for screen readers must be visually hidden.
 """
 from __future__ import annotations
 
@@ -15,11 +15,13 @@ from axe_playwright_python.sync_playwright import Axe
 from config.settings import REPORTS
 from tests.helpers import open_analysis
 
-TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]
+from utils import rules_oracle as oracle
+
+TAGS = oracle.CONFIG["accessibility"]["axe_tags"]
 SR_ONLY = ".sr-only, .visually-hidden, .cdk-visually-hidden, [class*='sr-only']"
 
 
-def _scan(page, name: str) -> int:
+def _scan(page, name: str) -> list[dict]:
     results = Axe().run(page, options={"runOnly": {"type": "tag", "values": TAGS}})
     out = REPORTS / "a11y"
     out.mkdir(parents=True, exist_ok=True)
@@ -29,7 +31,7 @@ def _scan(page, name: str) -> int:
     (out / f"{name}.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     allure.attach(json.dumps(summary, indent=1), f"axe-{name}", allure.attachment_type.JSON)
     print(f"axe {name}: {len(violations)} violation types {[s['id'] for s in summary]}")
-    return len(violations)
+    return summary
 
 
 def _sr_only_hidden(page) -> list[str]:
@@ -41,9 +43,9 @@ def _sr_only_hidden(page) -> list[str]:
 
 @pytest.mark.a11y
 @pytest.mark.req("NFR7")
-@pytest.mark.parametrize("page_name", ["sign-in", "leads", "lead-details", "lead-analysis"])
-def test_axe_wcag21_aa_report(app, backend, page_name):
-    """axe WCAG 2.1 AA scan (report only, NFR7 TBD)"""
+@pytest.mark.parametrize("page_name", ["sign-in", pytest.param("leads", marks=pytest.mark.defect("DEF-016")), "lead-details", "lead-analysis"])
+def test_axe_wcag22_aa(app, backend, page_name):
+    """axe WCAG 2.2 AA scan, 0 violations (NFR7)"""
     if page_name == "sign-in":
         app.sign_in.open()
         app.sign_in.wait_ready()
@@ -54,7 +56,7 @@ def test_axe_wcag21_aa_report(app, backend, page_name):
             app.details.open_lead(backend.lead_id("complete")).wait_loaded()
         elif page_name == "lead-analysis":
             open_analysis(app, backend, "complete")
-    count = _scan(app.page, page_name)
-    assert count >= 0
+    violations = _scan(app.page, page_name)
+    assert violations == [], f"WCAG 2.2 AA violations on {page_name} (NFR7): {violations}"
     visible = _sr_only_hidden(app.page)
     assert visible == [], f"Screen-reader-only text must be visually hidden: {visible}"

@@ -59,6 +59,17 @@ def test_bff_login_proxies_playclay_fields_and_hides_token(app, backend, setting
     assert resp.ok and "cognitoToken" not in resp.text(), "Login JSON must not contain the token"
 
 
+@pytest.mark.security
+@pytest.mark.req("NFR11")
+def test_bff_rejects_login_values_over_128(app, settings):
+    """BFF answers 400 'User name is too long' / 'Password is too long' over 128 characters (NFR11)"""
+    req = app.page.request
+    r = req.post(settings.bff_url + "/v1/auth/login", data={"userName": "u" * 129, "password": "x"})
+    assert r.status == 400 and r.json().get("message") == "User name is too long", r.text()
+    r = req.post(settings.bff_url + "/v1/auth/login", data={"userName": "u", "password": "p" * 129})
+    assert r.status == 400 and r.json().get("message") == "Password is too long", r.text()
+
+
 @pytest.mark.req("R23.AC2", "US-12.AC1")
 def test_bff_attaches_session_token_to_playclay_calls(signed_in, backend):
     """Leads and Activity calls to PlayClay carry the authorization header from the server session"""

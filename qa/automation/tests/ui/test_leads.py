@@ -46,13 +46,18 @@ def test_tc_017_display_leads_list_with_all_fields(signed_in, backend, dataset):
     assert row.created, f"Created date shown. {exp}"
 
 
+UNNAMED = oracle.CONFIG["ui_copy"]["unnamed_lead"]
+
+
 def _missing_case(app, backend, scenario: str, fields: list[str], tc: str):
     exp = csv_cases.expected(tc)
     leads = _open(app)
     lead, _ = backend.raw(scenario)
     row = leads.row_data(lead["_id"])
     assert row is not None, f"Lead still appears in list. {exp}"
-    for f in fields:
+    if "name" in fields:
+        assert row.name == UNNAMED, f"Missing name shows '{UNNAMED}' (Q-B5). {exp} | shown '{row.name}'"
+    for f in [x for x in fields if x != "name"]:
         value = getattr(row, f)
         assert blank_or_not_available(value), f"{f} must be blank or 'Not available', got '{value}'. {exp}"
         assert not looks_invented(value), exp
@@ -148,7 +153,7 @@ def test_tc_024_lead_information_api_failure(app, backend):
 
 
 @pytest.mark.tc("TC-025")
-@pytest.mark.req("R7.AC2")
+@pytest.mark.req("R7.AC2", "NFR6")
 @pytest.mark.defect("DEF-004")
 def test_tc_025_lead_information_api_timeout(app, backend, settings):
     """Lead Information API timeout"""
@@ -156,7 +161,7 @@ def test_tc_025_lead_information_api_timeout(app, backend, settings):
     backend.fault("leads", "hang")
     app.login()
     app.leads.wait_loaded(timeout=settings.timeout_wait_s * 1000)
-    assert "Leads could not be loaded" in app.leads.error_text(), f"Expected: {exp}"
+    assert app.leads.error_text() == oracle.CONFIG["upstream_timeout_seconds"]["message"], f"Expected: {exp} | shown: {app.leads.error_text()}"
     assert app.leads.row_count() == 0, exp
 
 
@@ -179,7 +184,7 @@ def test_tc_026_large_lead_list(signed_in, backend, dataset, network):
 
 @pytest.mark.security
 @pytest.mark.tc("TC-027")
-@pytest.mark.req("R5.AC1")
+@pytest.mark.req("R5.AC1", "NFR11")
 def test_tc_027_special_characters_in_lead_fields(signed_in, backend, dialogs):
     """Special characters in lead fields"""
     exp = csv_cases.expected("TC-027")

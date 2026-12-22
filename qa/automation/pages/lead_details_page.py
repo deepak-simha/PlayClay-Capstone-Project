@@ -90,7 +90,11 @@ class LeadDetailsPage(BasePage):
         loc = self.page.locator(L.STATUS_PATH)
         if not loc.count():
             return []
-        return [s.strip() for s in loc.first.locator("li, span, a").all_inner_texts() if s.strip()]
+        return [(s or "").strip() for s in loc.first.locator("li").all_text_contents() if (s or "").strip()]
+
+    def current_stage(self) -> str:
+        loc = self.page.locator(L.STATUS_PATH).first.locator(L.STATUS_CURRENT)
+        return (loc.first.text_content() or "").strip() if loc.count() else ""
 
     def write_controls(self) -> list[str]:
         rx = re.compile(L.WRITE_CONTROLS, re.I)

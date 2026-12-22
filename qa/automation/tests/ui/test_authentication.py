@@ -8,6 +8,7 @@ from __future__ import annotations
 import pytest
 
 from utils import csv_cases
+from utils import rules_oracle as oracle
 from utils.text import has
 
 
@@ -47,7 +48,7 @@ def test_tc_002_sign_in_with_empty_username(app, network):
     errors = " | ".join(app.sign_in.field_errors())
     assert _no_login_request(network), f"Expected no sign-in attempt. {exp}"
     assert app.base.is_on("sign-in"), exp
-    assert has(errors, "Username is required"), f"Expected: {exp} | shown: '{errors}'"
+    assert has(errors, "User name is required"), f"Expected: {exp} | shown: '{errors}'"
 
 
 @pytest.mark.tc("TC-003")
@@ -79,6 +80,7 @@ def test_tc_004_sign_in_with_both_fields_empty(app, network):
     assert _no_login_request(network), f"Expected no sign-in attempt. {exp}"
     assert app.base.is_on("sign-in"), exp
     assert len(errors) >= 2, f"Expected: {exp} | shown: {errors}"
+    assert has(" | ".join(errors), "User name is required") and has(" | ".join(errors), "Password is required"), exp
 
 
 def _wrong_login(app, backend, user: str, password: str) -> str:
@@ -124,7 +126,7 @@ def test_tc_007_authentication_service_unavailable(app, backend, network, settin
 
 
 @pytest.mark.tc("TC-008")
-@pytest.mark.req("R2.AC2")
+@pytest.mark.req("R2.AC2", "NFR6")
 @pytest.mark.defect("DEF-004")
 def test_tc_008_authentication_service_timeout(app, backend, settings):
     """Authentication Service timeout"""
@@ -133,7 +135,7 @@ def test_tc_008_authentication_service_timeout(app, backend, settings):
     app.sign_in.open()
     app.sign_in.sign_in(*settings.credentials())
     msg = app.sign_in.form_error(timeout=settings.timeout_wait_s * 1000)
-    assert msg, f"Expected: {exp}"
+    assert msg == oracle.CONFIG["upstream_timeout_seconds"]["message"], f"Expected: {exp} | shown: {msg}"
     assert app.base.is_on("sign-in"), exp
 
 
@@ -248,7 +250,7 @@ def test_tc_016_credentials_not_stored_in_browser(signed_in, settings):
 
 @pytest.mark.security
 @pytest.mark.tc("TC-123")
-@pytest.mark.req("R2.AC1")
+@pytest.mark.req("R2.AC1", "NFR11")
 def test_tc_123_sql_injection_attempt(app, network):
     """SQL injection attempt"""
     exp = csv_cases.expected("TC-123")
@@ -262,16 +264,21 @@ def test_tc_123_sql_injection_attempt(app, network):
 
 @pytest.mark.security
 @pytest.mark.tc("TC-125")
-@pytest.mark.req("R1.AC2")
+@pytest.mark.req("R1.AC2", "NFR11")
 def test_tc_125_very_long_input_strings(app, settings):
     """Very long input strings"""
     exp = csv_cases.expected("TC-125")
     app.sign_in.open()
     app.sign_in.wait_ready()
+    limit = oracle.CONFIG["login_max_length"]["value"]
     app.sign_in.fill("u" * 10_000, "p" * 64)
+    typed = app.sign_in.username.input_value()
     app.sign_in.click_submit()
     app.page.wait_for_timeout(2_000)
     assert app.base.is_on("sign-in"), exp
+    too_long = has(" ".join(app.sign_in.field_errors()) + app.sign_in.form_error_now(), "User name is too long")
+    assert len(typed) <= limit or too_long, f"Input validated (max {limit}, NFR11). {exp} | kept {len(typed)} chars"
+    app.sign_in.username.fill("")
     # application still usable: a normal sign-in works afterwards
     app.sign_in.fill(*settings.credentials())
     app.sign_in.click_submit()

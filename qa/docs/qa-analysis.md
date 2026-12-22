@@ -75,6 +75,27 @@ Each item is something QA cannot finish alone. "Can QA test now?" says what stil
 | P-20 | Developers' branch merge | The QA PR targets `feature/capstone-complete-adr13-ui-ci`; it must move to `main` after their merge | PR base, push trigger | n/a | Developers + QA |
 | P-21 | Duplicate and missing-field facts for the AI | The SPA sends no computed duplicate match or missing-field list to the risks route | TC-083, TC-084, TC-150 (DEF-007, DEF-012) | Yes; they fail as defects | Developers |
 
+## 0.3 Round 2: developer fixes and BA rulings (2026-12-22)
+
+Input: `docs/qa-reply-developer-issues.md` and commit `79910fe` on `feature/capstone-complete-adr13-ui-ci`
+(`requirements.md` v2.17, `design.md` v3.10). The developers' branch was merged into `feature/qa-suite`
+with no conflicts; no developer file was changed by QA.
+
+| Ruling | QA change |
+|---|---|
+| Q-B1 cumulative windows | `qa_config.activity.windows_cumulative = true`; all three windows asserted. CSV TC-066 and MT-041 updated |
+| Q-B2 no userName (NFR3) | Decision tests assert the four fields and that `userName` is absent. CSV TC-089/090/097/099, MT-059/060 updated |
+| Q-B3 fit | Bands Strong / Moderate / Weak; whole-value matching; filled unknown value = No match. CSV TC-057, MT-035 updated. New tests: values outside the lists (`VP Sales`, `Executive Assistant to the CEO`), band check |
+| Q-B4 UTC calendar days | Oracle uses UTC dates for lead age, stall and windows. Generated timestamps are early on the UTC date N days back. New test: activity exactly 30 days ago is inside the 30-day window |
+| Q-B5 copy | CSV TC-002, 030, 072, 088 and MT-002, 022, 047, 058 use the official app text. "Unnamed lead" for empty names (TC-018, TC-020, MT-011) |
+| Q-B6 Missing | TC-053 expects "Missing" only |
+| Q-B7 NFR11 | TC-125 checks the 128-character limit; new BFF test for "User name is too long" / "Password is too long" |
+| Q-B8 NFR6 / NFR7 | New NFR6 tests (each page loads or shows an error; backend down). axe is now pass/fail with WCAG 2.2 AA tags |
+| Q-D1 timeout | Timeout tests expect "Unable to reach the service" within 35 s (30 s + 5). CSV TC-008, 025, 032, 063, MT-013 updated |
+
+CSV edits are limited to the Expected Result text of the rows listed above (18 automation rows, 10 manual rows).
+Results after the round: `qa-signoff-report.md`.
+
 ## 1. Specs and sources found
 
 There is no `.kiro/` folder in this repo. Specs are at the repo root.

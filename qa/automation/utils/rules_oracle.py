@@ -77,12 +77,16 @@ def completeness(lead: dict) -> Completeness:
     return Completeness(pct, missing, filled, len(fields))
 
 
+def utc_days_between(earlier: datetime, later: datetime) -> int:
+    """UTC calendar-day difference later - earlier (Q-B4)."""
+    return (later.astimezone(timezone.utc).date() - earlier.astimezone(timezone.utc).date()).days
+
+
 def lead_age_days(lead: dict, now: datetime) -> int | None:
     created = parse_instant(lead.get("created_date"))
     if created is None:
         return None
-    seconds = (now - created).total_seconds()
-    return max(0, int(seconds // DAY_SECONDS))
+    return max(0, utc_days_between(created, now))
 
 
 # ---------------------------------------------------------------- R13 Fit
@@ -115,7 +119,8 @@ def classify(value: str, crit: dict) -> str:
     for result, key in (("Match", "match"), ("Partial", "partial"), ("No match", "no_match")):
         if v in {_norm(x) for x in crit[key]}:
             return result
-    return "Unlisted"  # R13 does not define values outside the lists (O-3, TBD)
+    unlisted = CONFIG["icp"].get("unlisted_value_result")
+    return unlisted or "Unlisted"  # Q-B3: a filled value outside the lists is No match
 
 
 def round_half_up(value: float, decimals: int) -> float:
@@ -191,12 +196,12 @@ def activity_counts(activities: list[dict], now: datetime, cumulative: bool | No
         at = activity_instant(a)
         if ch is None or at is None:
             continue
-        age = (now - at).total_seconds()
+        age = utc_days_between(at, now)  # Q-B4: UTC calendar days
         if age < 0:
             continue
-        lower = -1.0
+        lower = -1
         for w in windows:
-            upper = w * DAY_SECONDS
+            upper = w
             separate_bands = rule is False
             in_window = (lower < age <= upper) if separate_bands else (age <= upper)
             if in_window:
@@ -226,7 +231,7 @@ def days_since_last_activity(activities: list[dict], now: datetime) -> int | Non
     if not instants:
         return None
     last = max(instants)
-    return int((now - last).total_seconds() // DAY_SECONDS)
+    return utc_days_between(last, now)
 
 
 def is_stalled(activities: list[dict], now: datetime) -> bool | None:

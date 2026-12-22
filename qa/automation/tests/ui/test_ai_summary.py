@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.helpers import ai_request_body, direct_ai_hosts, open_analysis
+from tests.helpers import ai_request_body, direct_ai_hosts, open_analysis, unknown_source_chips
 from utils import csv_cases
 from utils import rules_oracle as oracle
 from utils.blocked import need_ai
@@ -41,7 +41,7 @@ def test_tc_072_insufficient_data_for_summary(signed_in, backend):
     open_analysis(signed_in, backend, "minimal")
     a = signed_in.analysis
     assert a.statements("AI summary") == [], f"No inferred facts. {exp}"
-    assert has(a.section_text("AI summary"), "Not enough data to summarize"), \
+    assert has(a.section_text("AI summary"), "Not enough data for an AI summary."), \
         f"Expected: {exp} | shown: {a.section_text('AI summary')}"
 
 
@@ -56,6 +56,8 @@ def test_tc_075_all_statements_grounded(signed_in, backend, network):
     assert statements and all(chips >= 1 for _, chips in statements), f"Every claim cites a source. {exp}"
     sent = ai_request_body(network, "summary")
     assert sent.get("leadId") and sent.get("lead"), f"Sources come from the lead data sent. {exp}"
+    bad = unknown_source_chips(signed_in.analysis.chips("AI summary"), sent)
+    assert not bad, f"Chips must name a field or record of the lead data (DEF-006). {exp} | {bad}"
 
 
 @pytest.mark.tc("TC-077")

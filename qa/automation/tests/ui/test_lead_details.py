@@ -27,7 +27,7 @@ def test_tc_030_lead_with_no_activities(signed_in, backend):
     d = signed_in.details
     assert d.name() == lead["lead_name"], f"Lead fields displayed. {exp}"
     assert d.timeline_entries() == [] or all("Lead created" in e for e in d.timeline_entries()), exp
-    assert has(d.timeline_message(), "There is no activity"), f"Expected: {exp} | shown: {d.timeline_message()}"
+    assert has(d.timeline_message(), "No activity yet"), f"Expected: {exp} | shown: {d.timeline_message()}"
     assert "nothing scheduled" in d.next_up_text().lower() or "no " in d.next_up_text().lower(), \
         f"No activity in Next up panel. {exp}"
 
@@ -53,7 +53,7 @@ def test_tc_031_activities_api_failure(signed_in, backend):
 
 
 @pytest.mark.tc("TC-032")
-@pytest.mark.req("R8.AC3")
+@pytest.mark.req("R8.AC3", "NFR6")
 @pytest.mark.defect("DEF-004")
 def test_tc_032_activities_api_timeout(signed_in, backend, settings):
     """Activities API timeout"""
@@ -62,7 +62,8 @@ def test_tc_032_activities_api_timeout(signed_in, backend, settings):
     lead, _ = backend.raw("complete")
     signed_in.details.open_lead(lead["_id"])
     signed_in.page.wait_for_selector("section.timeline p.pc-error", timeout=settings.timeout_wait_s * 1000)
-    assert "Activities could not be loaded" in signed_in.details.timeline_error(), f"Expected: {exp}"
+    shown = signed_in.details.timeline_error()
+    assert shown == oracle.CONFIG["upstream_timeout_seconds"]["message"], f"Expected: {exp} | shown: {shown}"
     assert signed_in.details.has_lead(), f"Lead fields displayed. {exp}"
 
 
@@ -137,8 +138,8 @@ def test_status_path_shows_stages_with_current_highlighted(signed_in, backend):
     """Status path lists New, Open, Working, Converted, Not Converted with the current stage marked (R8.AC4)"""
     _open(signed_in, backend, "status_working")
     stages = signed_in.details.status_path_stages()
-    for s in ("New", "Open", "Working", "Converted", "Not Converted"):
-        assert s in stages, f"Status path stage '{s}' missing. Rendered stages: {stages}"
+    assert stages == ["New", "Open", "Working", "Converted", "Not Converted"], f"Rendered stages: {stages}"
+    assert signed_in.details.current_stage() == "Working", "Current stage (Working) is highlighted"
 
 
 @pytest.mark.req("R8.AC4")
