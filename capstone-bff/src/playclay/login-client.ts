@@ -41,6 +41,7 @@ export async function loginToPlayClay(
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(config.playclay.timeoutMs),
     });
   } catch {
     throw new PlayClayApiError(

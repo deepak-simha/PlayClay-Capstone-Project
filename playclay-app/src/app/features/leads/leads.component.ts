@@ -15,7 +15,7 @@ import {
 } from '../../core/models/lead.model';
 import { AppShellComponent } from '../../shared/app-shell.component';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 30;
 
 @Component({
   selector: 'app-leads',
@@ -80,8 +80,12 @@ const PAGE_SIZE = 20;
                 @for (lead of filteredLeads(); track leadRouteId(lead)) {
                   <tr>
                     <td>
-                      <a [routerLink]="['/leads', leadRouteId(lead)]" class="name-link">
-                        {{ nameOf(lead) }}
+                      <a
+                        [routerLink]="['/leads', leadRouteId(lead)]"
+                        class="name-link"
+                        [attr.aria-label]="'Open lead ' + (nameOf(lead) || 'unnamed')"
+                      >
+                        {{ nameOf(lead) || 'Unnamed lead' }}
                       </a>
                     </td>
                     <td>{{ blank(lead.company) }}</td>
@@ -186,7 +190,7 @@ const PAGE_SIZE = 20;
         text-decoration: none;
       }
       .name-link:hover {
-        color: var(--pc-color-accent);
+        color: var(--pc-color-navy);
         text-decoration: underline;
       }
       .date {

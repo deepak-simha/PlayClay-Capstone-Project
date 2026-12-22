@@ -8,4 +8,6 @@ export const environment = {
   bffBaseUrl: 'http://localhost:3000',
   /** When true, AI sections call Capstone BFF → Bedrock (T30). */
   enableAnalysisAi: true,
+  /** SPA → BFF timeout in ms (DEF-004). */
+  requestTimeoutMs: 30_000,
 };

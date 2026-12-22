@@ -31,7 +31,7 @@ export class LeadDetailFacade {
 
     return this.leadsApi.getById(leadId).pipe(
       switchMap((lead) =>
-        this.activitiesApi.list(leadId).pipe(
+        this.activitiesApi.listAll(leadId).pipe(
           map((result) => ({
             lead,
             activities: result.activities,

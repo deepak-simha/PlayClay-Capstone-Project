@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { environment } from '../../../environments/environment';
 import { LeadApiService } from './lead-api.service';
 
@@ -80,4 +80,14 @@ describe('LeadApiService', () => {
     });
     expect(message).toBe('Upstream failure');
   });
+
+  it('times out when the BFF does not answer (DEF-004 / R7.AC2)', fakeAsync(() => {
+    let message = '';
+    service.list().subscribe({
+      error: (e: Error) => (message = e.message),
+    });
+    httpMock.expectOne(() => true);
+    tick(environment.requestTimeoutMs);
+    expect(message).toBe('Unable to reach the service');
+  }));
 });

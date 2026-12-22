@@ -1,13 +1,10 @@
-import { Injectable, inject } from '@angular/core';
-import { AuthService } from '../../../core/auth/auth.service';
+import { Injectable } from '@angular/core';
 import { NextActionDecision } from './grounded.types';
 
 const STORAGE_PREFIX = 'playclay:next-action-decision:';
 
 @Injectable({ providedIn: 'root' })
 export class NextActionDecisionService {
-  private readonly auth = inject(AuthService);
-
   get(leadId: string): NextActionDecision | null {
     try {
       const raw = localStorage.getItem(STORAGE_PREFIX + leadId);
@@ -19,12 +16,16 @@ export class NextActionDecisionService {
         !parsed?.leadId ||
         !parsed.decision ||
         !parsed.suggestedActionId ||
-        !parsed.decidedAt ||
-        !parsed.userName
+        !parsed.decidedAt
       ) {
         return null;
       }
-      return parsed;
+      return {
+        leadId: parsed.leadId,
+        decision: parsed.decision,
+        suggestedActionId: parsed.suggestedActionId,
+        decidedAt: parsed.decidedAt,
+      };
     } catch {
       return null;
     }
@@ -40,7 +41,6 @@ export class NextActionDecisionService {
       decision,
       suggestedActionId,
       decidedAt: new Date().toISOString(),
-      userName: this.auth.getUserName() ?? 'unknown',
     };
     localStorage.setItem(STORAGE_PREFIX + leadId, JSON.stringify(payload));
     return payload;

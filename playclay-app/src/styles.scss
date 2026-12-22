@@ -2,7 +2,7 @@
 :root {
   --pc-color-ink: #0f2942;
   --pc-color-ink-muted: #5b6b7c;
-  --pc-color-ink-faint: #8b97a8;
+  --pc-color-ink-faint: #4f5d6b;
   --pc-color-surface: #ffffff;
   --pc-color-canvas: #f4f7f9;
   --pc-color-panel: #f0f2fa;
@@ -15,7 +15,7 @@
   --pc-color-accent: #e85d04;
   --pc-color-accent-soft: #fff0e6;
   --pc-color-link: #1a4db3;
-  --pc-color-count: #e85d04;
+  --pc-color-count: #9a3d00;
   --pc-color-count-bg: #ffe8d6;
   --pc-color-danger: #b00020;
   --pc-color-danger-bg: #fdecea;
@@ -252,7 +252,7 @@ input {
 }
 
 .pc-link-accent {
-  color: var(--pc-color-accent);
+  color: #9a3d00;
   font-weight: 600;
   text-decoration: none;
   background: none;

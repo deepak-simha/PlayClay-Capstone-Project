@@ -28,6 +28,8 @@ export const config = {
     loginUrl: process.env.PLAYCLAY_LOGIN_URL ?? '',
     leadsUrl: process.env.PLAYCLAY_LEADS_URL ?? '',
     activityUrl: process.env.PLAYCLAY_ACTIVITY_URL ?? '',
+    /** BFF → PlayClay timeout (DEF-004). Default 30s. */
+    timeoutMs: Number(process.env.PLAYCLAY_TIMEOUT_MS ?? 30_000),
   },
   aws: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? '',

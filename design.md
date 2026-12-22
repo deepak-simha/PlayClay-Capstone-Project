@@ -15,13 +15,13 @@ Rules:
 |---|---|
 | Spec ID | `SPEC-playclay-lead-screens` |
 | Intent | `intent.md` (Approved) |
-| Principles | `.cursor/rules/principles.mdc` v0.10 |
-| Requirements | `requirements.md` v2.11 (2026-12-21) |
+| Principles | `.cursor/rules/principles.mdc` v0.11 |
+| Requirements | `requirements.md` v2.17 (2026-12-22) |
 | Author | Capstone development team |
 | Tech lead (approver) | Sai Pabboju |
 | Status | Approved |
-| Version | 3.5 |
-| Last updated | 2026-12-21 |
+| Version | 3.10 |
+| Last updated | 2026-12-22 |
 | Gate G3 | Spec header Status set to **Approved** (2026-12-21); formal sign-off row below may still be filled by tech lead |
 
 ## 1. Overview
@@ -212,9 +212,11 @@ Sponsor confirmed at G1/G3. Implement in `src/assets/config/`; unit tests use th
 }
 ```
 
-**ICP rules (R13)** — use **`requirements.md` §R13 “Example ICP rules (version 1.0 draft)”** as the authoritative match tables, weights, and scoring steps (Industry, Buyer role, Lead source, Engagement status, Lead rating). Export the same content to `icp-rules-v1.0.json` with `version: "1.0"` for `FitService`. Company size and country remain **Not available** per R13.AC3.
+**ICP rules (R13)** — use **`requirements.md` §R13 “Example ICP rules (version 1.0 draft)”** as the authoritative match tables, weights, and scoring steps (Industry, Buyer role, Lead source, Engagement status, Lead rating). Export the same content to `icp-rules-v1.0.json` with `version: "1.0"` for `FitService`. Company size and country remain **Not available** per R13.AC3. An empty ICP field is **Missing** and is left out of the score (Q-B6, R13.AC2). **Q-B3:** `FitService` matches whole values only (trim + case-insensitive equality). A filled value absent from Match and Partial is **No match**. Bands: Strong fit ≥ 70%, Moderate fit 40–69.9%, Weak fit < 40%.
 
-**Stalled engagement (R17)** — **7** calendar days with no activity on the lead (code + rules checks in `RisksGapsService` / deterministic pre-checks before AI).
+**Date rules (Q-B4)** — lead age, Lead Details days as lead, stalled engagement, and the 30/60/90-day windows all use **UTC calendar days**. Age = today UTC date − created UTC date. Stall = last activity UTC date is **7** or more days before today. An activity is in the N-day window when its UTC date is today or within the previous N UTC dates.
+
+**Stalled engagement (R17)** — **7** UTC calendar days with no activity on the lead (code + rules checks in `RisksGapsService` / deterministic pre-checks before AI).
 
 **AI summary length (R16)** — **120** words maximum (enforced in `AiOutputValidator`).
 
@@ -289,9 +291,9 @@ For **sign-in** and **all PlayClay API failures** (Login, Leads, Activity), the 
 
 Implement once in **`PlayClayErrorMapper`** (or equivalent in `core/`) used by `AuthService`, `LeadApiService`, and `ActivityApiService`; components bind the mapped string to banners/alerts on sign-in, leads list, detail timeline, and analysis data fetch strips.
 
-### 5.4 Accept/dismiss audit record (Q7 resolved, 2026-12-17)
+### 5.4 Accept/dismiss audit record (Q7 resolved, 2026-12-17; Q-B2, 2026-12-22)
 
-When a rep **Accept**s or **Dismiss**es the next best action, `NextActionDecisionService` persists **one record per lead** in browser storage (key `decision:{leadId}`). A new accept/dismiss **overwrites** the previous record for that lead.
+When a rep **Accept**s or **Dismiss**es the next best action, `NextActionDecisionService` persists **one record per lead** in browser storage (key `playclay:next-action-decision:{leadId}`). A new accept/dismiss **overwrites** the previous record for that lead. Decisions are **not** stored in a database, so the browser record omits `userName` (NFR3, Q-B2).
 
 | Field | Type | Source |
 |---|---|---|
@@ -299,7 +301,6 @@ When a rep **Accept**s or **Dismiss**es the next best action, `NextActionDecisio
 | `decision` | `"accept"` \| `"dismiss"` | User action |
 | `suggestedActionId` | string | `actionId` from Q4 list shown at click time |
 | `decidedAt` | ISO-8601 UTC string | Client timestamp at click |
-| `userName` | string | `AuthService` PlayClay login `userName` |
 
 Example:
 
@@ -308,12 +309,11 @@ Example:
   "leadId": "abc123",
   "decision": "accept",
   "suggestedActionId": "schedule_first_call",
-  "decidedAt": "2026-12-17T15:30:00.000Z",
-  "userName": "rep.jane"
+  "decidedAt": "2026-12-17T15:30:00.000Z"
 }
 ```
 
-Not stored: AI reason text, model/prompt version per AI output (Q10—not required). Not sent to PlayClay (R9, NFR8).
+Not stored: `userName`, AI reason text, model/prompt version per AI output (Q10—not required). Not sent to PlayClay (R9, NFR8).
 
 ### 5.5 AI model input fields (Q13 resolved, 2026-12-17)
 
@@ -548,8 +548,8 @@ Implementation targets **visual parity** with these mockups for layout, typograp
 
 | Scenario | Expected behaviour | Requirement |
 |---|---|---|
-| Missing / empty data | Section-specific copy: named missing fields, "No activity yet", "not enough data" for AI | R12, R15, R16.AC3, R18.AC2 |
-| Invalid input | Sign-in field validation; reject unknown `actionId` in decisions | R1.AC2, R18 |
+| Missing / empty data | Named missing fields; **"No activity yet"** on Lead Details and Analysis; **"Not enough data for an AI summary."**; **"Not enough data for a next best action."** | R8.AC2, R12, R15, R16.AC3, R18.AC2 |
+| Invalid input | Sign-in shows **"User name is required"** / **"Password is required"**; reject unknown `actionId` in decisions | R1.AC2, R18 |
 | Dependency unavailable / timeout | Clear message; no fabricated leads or activities; other analysis sections still load | R2, R7, R8.AC3, R14.AC2, R21 |
 | PlayClay `statusCode` ≠ 1000 | Show `statusDescription` in UI (Q5, §5.3) | R2, R7, R8 |
 | SPA↔BFF CORS / cookie blocked | User-visible message; check `CORS_ORIGINS` + `SameSite` | R5, R8, R23 |
@@ -625,7 +625,7 @@ Resolved decisions are recorded in §5.1–§5.5, §12 ADRs, and the change log�
 
 | # | Item | Owner | Status |
 |---|---|---|---|
-| Q9 | Availability and accessibility NFRs (NFR6, NFR7) | PO / Tech lead | Open |
+| Q9 | Availability and accessibility NFRs (NFR6, NFR7) | PO / Tech lead | **Resolved 2026-12-22 (Q-B8):** NFR6 = page or clear error, 30s timeout, no production SLA; NFR7 = WCAG 2.2 AA on the four v1 pages |
 | Q14 | Bedrock Haiku 5.5 + region + profile | Tech lead + sponsor | **Resolved** (`us-east-1`, Global Haiku 5.5) |
 | Q15 | ~~Accept in-memory PlayClay token~~ | — | **Cancelled** — ADR-13 HttpOnly BFF session |
 | Q16 | ~~Browser CORS to PlayClay~~ | — | **Superseded** — BFF calls PlayClay server-side; SPA CORS only to BFF |
@@ -638,8 +638,8 @@ Resolved decisions are recorded in §5.1–§5.5, §12 ADRs, and the change log�
  
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Tech lead | Sai Pabboju | | |
-| Security reviewer (if personal data or AI) | TBD | | |
+| Tech lead | Sai Pabboju | Approved | 2026-12-22 |
+| Security reviewer (if personal data or AI) | TBD | Pending | |
 
 ## 16. Change log
 
@@ -667,3 +667,8 @@ Resolved decisions are recorded in §5.1–§5.5, §12 ADRs, and the change log�
 | 3.3 | 2026-12-21 | Capstone development team | §6.4.1 design tokens + `AppShellComponent`; Sign-in / Leads / Details / Analysis visual polish aligned with mockups (R9 omissions unchanged) |
 | 3.4 | 2026-12-21 | Capstone development team | §6.4.1 brand palette (navy `#002D56` + orange `#E85D04`), sidebar+topbar shell, split Sign-in; reference screenshot cleanliness |
 | 3.5 | 2026-12-21 | Capstone development team | §13/§14 Q18: BFF staging host undecided; CI/CD deploys SPA only; Bedrock via local BFF (IAM ops resolved); Status → Approved |
+| 3.6 | 2026-12-22 | Capstone development team | Q-B2: §5.4 decision record drops `userName`; browser storage only, no database |
+| 3.7 | 2026-12-22 | Capstone development team | Q-B3: Fit whole-value matching, unknown filled values = No match, Strong/Moderate/Weak bands |
+| 3.8 | 2026-12-22 | Capstone development team | Q-B4: UTC calendar days for lead age, days as lead, stall, and activity windows |
+| 3.9 | 2026-12-22 | Capstone development team | Q-B5: official empty-state and sign-in validation copy |
+| 3.10 | 2026-12-22 | Capstone development team | Q-B6–Q-B8: Fit Missing label; NFR6/NFR7/NFR11; Q9 resolved; G3 tech-lead row filled |

@@ -6,7 +6,8 @@ import {
   PlayClayLead,
   leadOwnerDisplay,
 } from '../../../core/models/lead.model';
-import { lastActivity, parseActivityInstant } from '../../../core/models/activity.helpers';
+import { lastActivity } from '../../../core/models/activity.helpers';
+import { parseActivityUtcInstant, utcCalendarDayDiff } from '../../../core/models/utc-calendar';
 import { SnapshotService } from './snapshot.service';
 import { DuplicateCheckService } from './duplicate-check.service';
 import { RiskItem, RisksGapsResult } from './grounded.types';
@@ -41,9 +42,9 @@ export class RisksGapsService {
 
         if (activities.length > 0) {
           const recent = lastActivity(activities);
-          const recentMs = recent ? parseActivityInstant(recent) : 0;
+          const recentMs = recent ? parseActivityUtcInstant(recent) : null;
           if (recentMs) {
-            const days = Math.floor((Date.now() - recentMs) / (24 * 60 * 60 * 1000));
+            const days = utcCalendarDayDiff(recentMs, Date.now());
             if (days >= this.stallDays) {
               risks.push({
                 id: 'stalled',

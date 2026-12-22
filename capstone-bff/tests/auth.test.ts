@@ -91,6 +91,22 @@ describe('auth routes', () => {
     expect(loginMock).not.toHaveBeenCalled();
   });
 
+  it('rejects a user name or password longer than 128 characters (NFR11)', async () => {
+    const tooLong = 'a'.repeat(129);
+    const userRes = await request(app)
+      .post('/v1/auth/login')
+      .send({ userName: tooLong, password: 'pw' });
+    expect(userRes.status).toBe(400);
+    expect(userRes.body.message).toBe('User name is too long');
+
+    const passRes = await request(app)
+      .post('/v1/auth/login')
+      .send({ userName: 'rep.jane', password: tooLong });
+    expect(passRes.status).toBe(400);
+    expect(passRes.body.message).toBe('Password is too long');
+    expect(loginMock).not.toHaveBeenCalled();
+  });
+
   it('logout clears session', async () => {
     loginMock.mockResolvedValue({
       cognitoToken: 'secret-token',

@@ -20,6 +20,7 @@ import {
   leadEnquirySource,
   leadOwnerDisplay,
 } from '../../core/models/lead.model';
+import { parseUtcInstant, utcCalendarDaysAgo } from '../../core/models/utc-calendar';
 import { AppShellComponent } from '../../shared/app-shell.component';
 
 const STATUS_PATH = ['New', 'Open', 'Working', 'Converted', 'Not Converted'] as const;
@@ -94,6 +95,17 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
           </div>
         </div>
 
+        <ol class="status-path" aria-label="Lead status path">
+          @for (stage of statusPath; track stage) {
+            <li
+              [class.current]="isCurrentStage(lead()!, stage)"
+              [class.reached]="isReached(lead()!, stage)"
+            >
+              {{ stage }}
+            </li>
+          }
+        </ol>
+
         <div class="tiles">
           <article class="pc-surface">
             <h2>Status</h2>
@@ -147,9 +159,10 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
 
             @if (activityError()) {
               <p class="pc-error strip" role="alert">{{ activityError() }}</p>
-            } @else if (timeline().length === 0) {
-              <p class="pc-status">No activity yet</p>
             } @else {
+              @if (activities().length === 0) {
+                <p class="pc-status">No activity yet</p>
+              }
               @for (group of timelineGroups(); track group.month) {
                 <h3 class="month">{{ group.month }}</h3>
                 <ul class="entries">
@@ -245,6 +258,31 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
       .owner-label {
         font-size: 0.88rem;
         color: var(--pc-color-ink-muted);
+      }
+      .status-path {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        list-style: none;
+        margin: 0 0 0.75rem;
+        padding: 0;
+      }
+      .status-path li {
+        padding: 0.3rem 0.7rem;
+        border-radius: var(--pc-radius-pill);
+        border: 1px solid var(--pc-color-border);
+        color: var(--pc-color-ink-muted);
+        font-size: 0.78rem;
+        font-weight: 600;
+      }
+      .status-path li.reached {
+        border-color: var(--pc-color-border-strong);
+        color: var(--pc-color-ink);
+      }
+      .status-path li.current {
+        background: var(--pc-color-navy);
+        border-color: var(--pc-color-navy);
+        color: #fff;
       }
       .tiles {
         display: grid;
@@ -485,17 +523,11 @@ export class LeadDetailComponent implements OnInit {
   }
 
   daysAsLead(lead: PlayClayLead): string {
-    const raw = String(lead.created_date ?? '').trim();
-    if (!raw) {
+    const created = parseUtcInstant(lead.created_date);
+    if (created === null) {
       return '—';
     }
-    const created = Date.parse(raw);
-    if (Number.isNaN(created)) {
-      return '—';
-    }
-    const dayMs = 24 * 60 * 60 * 1000;
-    const days = Math.max(0, Math.floor((Date.now() - created) / dayMs));
-    return String(days);
+    return String(utcCalendarDaysAgo(created));
   }
 
   revenueDisplay(lead: PlayClayLead): string {

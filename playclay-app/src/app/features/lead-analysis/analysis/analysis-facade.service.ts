@@ -4,7 +4,7 @@ import { environment } from '../../../../environments/environment';
 import { LeadDetailFacade } from '../../../core/api/lead-detail.facade';
 import { PlayClayActivity } from '../../../core/models/activity.model';
 import { lastActivity, parseActivityInstant } from '../../../core/models/activity.helpers';
-import { PlayClayLead } from '../../../core/models/lead.model';
+import { PlayClayLead, displayOrBlank } from '../../../core/models/lead.model';
 import { ActivityAnalysisService } from './activity-analysis.service';
 import { AnalysisAiClient } from './analysis-ai.client';
 import { AiSummaryService } from './ai-summary.service';
@@ -19,6 +19,7 @@ import {
 import { NextActionService } from './next-action.service';
 import { RisksGapsService } from './risks-gaps.service';
 import { SnapshotService } from './snapshot.service';
+import { DuplicateCheckService } from './duplicate-check.service';
 
 /**
  * Orchestrates rule sections + AI (BFF Bedrock when enabled) and browser cache.
@@ -36,6 +37,7 @@ export class AnalysisFacadeService {
   private readonly risksService = inject(RisksGapsService);
   private readonly nextActionService = inject(NextActionService);
   private readonly aiClient = inject(AnalysisAiClient);
+  private readonly duplicates = inject(DuplicateCheckService);
 
   load(leadId: string): Observable<AnalysisLoadResult> {
     return this.detail.load(leadId).pipe(
@@ -80,7 +82,13 @@ export class AnalysisFacadeService {
     const fit = this.fitService.compute(lead);
     const activity = this.activityService.compute(activities, lead.created_date);
 
-    return this.loadAiSections(leadId, lead, activities, activityError).pipe(
+    return this.loadAiSections(
+      leadId,
+      lead,
+      activities,
+      activityError,
+      missingFieldFacts(lead, snapshot),
+    ).pipe(
       map(({ summary, risks, nextAction }) => {
         const entry: AnalysisCacheEntry = {
           leadId,
@@ -114,6 +122,7 @@ export class AnalysisFacadeService {
     lead: PlayClayLead,
     activities: PlayClayActivity[],
     activityError: string | null,
+    missingFacts: { missingFields: string[]; missingFieldKeys: string[] },
   ): Observable<{
     summary: AiSummaryResult;
     risks: RisksGapsResult;
@@ -133,11 +142,27 @@ export class AnalysisFacadeService {
     // A successful empty list stays [] and means "no activity yet".
     const body = activityError ? { leadId, lead } : { leadId, lead, activities };
 
-    return forkJoin({
-      summary: this.aiClient.summary(body),
-      risks: this.aiClient.risks(body),
-      nextAction: this.aiClient.nextAction(body),
-    }).pipe(
+    return this.duplicates.check(lead).pipe(
+      switchMap((dup) =>
+        forkJoin({
+          summary: this.aiClient.summary(body),
+          risks: this.aiClient.risks({
+            ...body,
+            options: {
+              computedHints: {
+                isDuplicateFlag: dup.isDuplicateFlag,
+                possibleDuplicate: dup.possibleDuplicate,
+                matchedLeadIds: dup.matchedLeadIds,
+                duplicateSourceFields: dup.sourceRefs,
+                missingFields: missingFacts.missingFields,
+                missingFieldKeys: missingFacts.missingFieldKeys,
+              },
+            },
+          }),
+          nextAction: this.aiClient.nextAction(body),
+        }),
+      ),
+    ).pipe(
       map(({ summary, risks, nextAction }) => ({
         summary:
           summary.status === 'ok'
@@ -175,4 +200,20 @@ export class AnalysisFacadeService {
       })),
     );
   }
+}
+
+/** Field names only — values stay deny-listed (DEF-012 / R22). */
+function missingFieldFacts(
+  lead: PlayClayLead,
+  snapshot: { missingFields: string[]; fields: Array<{ present: boolean; keys: string[] }> },
+): { missingFields: string[]; missingFieldKeys: string[] } {
+  const missingFields = [...snapshot.missingFields];
+  const missingFieldKeys = (snapshot.fields ?? [])
+    .filter((f) => !f.present)
+    .flatMap((f) => f.keys);
+  if (!displayOrBlank(lead.phone) && !missingFields.includes('Phone')) {
+    missingFields.push('Phone');
+    missingFieldKeys.push('phone');
+  }
+  return { missingFields, missingFieldKeys };
 }

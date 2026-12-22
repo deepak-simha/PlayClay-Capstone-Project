@@ -19,8 +19,8 @@ Rules:
 | Business analyst (owner) | Madhuri Yedida |
 | Product owner | Abdul Khadar Md |
 | Status | Approved |
-| Version | 2.11 |
-| Last updated | 2026-12-21 |
+| Version | 2.17 |
+| Last updated | 2026-12-22 |
 
 ## 1. Summary
 A standalone **Angular 19** web app (separate from PlayClay) lets a sales rep sign in with their own PlayClay account, pick a lead from the Leads page, open its read-only Lead Details and select **Analyse lead**. The browser talks **only** to a **Node.js Capstone BFF** (backend-for-frontend). That BFF calls **PlayClay** Login, Leads and Activity APIs server-side and holds the PlayClay authorisation token in an **HttpOnly session cookie** (not readable by JavaScript). The Lead Analysis page shows six sections (Snapshot, Fit, Activity, AI summary, Risks and gaps, Next best action) so the rep can prepare for a first call in one place. Every statement is computed from PlayClay data or linked to its source, and missing data is stated, not guessed. The three AI sections use **Amazon Bedrock — Claude Haiku 5.5** via the same BFF in the **approved staging/training environment** (intent §11, baseline R4). AWS access keys and secrets stay on the BFF only. Gender, email and phone are never sent to the model.
@@ -44,7 +44,7 @@ A standalone **Angular 19** web app (separate from PlayClay) lets a sales rep si
 | ICP | Ideal Customer Profile. Fit is matched against it, field by field. |
 | ICP rules version | The version number of the fixed rules used to compute Fit. |
 | Data completeness | Percentage of the defined completeness fields that are filled for a lead. |
-| Stalled engagement | No activity on the lead for **7** days (confirmed Q2; `design.md` §5.1). |
+| Stalled engagement | No activity on the lead for **7** UTC calendar days (confirmed Q2 and Q-B4; `design.md` §5.1). |
 | Next best action | One suggested step, chosen from a fixed list, with a reason. The rep accepts or dismisses it. |
 | Grounded | A statement that is present in the lead's data and linked to the field or record it came from. |
 | Computed in code | Produced by fixed, versioned rules, never by AI (Snapshot, Fit, Activity). |
@@ -166,10 +166,11 @@ R1.AC2  (edge case)
 Given the rep leaves the user name or password empty
 When the rep submits the form
 Then no sign-in is completed
-And the rep is told which input is missing
+And the empty user name shows "User name is required"
+And the empty password shows "Password is required"
 ```
 
-**Notes / examples:** Passwords are not stored (NFR3). The Angular app posts credentials to the **Capstone BFF**; the BFF calls PlayClay Login (`API_docs/QA_PlayClay_Login_Service.docx`: `userName`, password per service rules, `appName` **PlayClay**, `channel` **Web**). On success the BFF stores `cognitoToken` and `organizationId` in the **server session** and sets an **HttpOnly** session cookie for the SPA (R23, NFR3).
+**Notes / examples:** **Q-B5 (2026-12-22):** empty-field messages are **"User name is required"** and **"Password is required"**. Passwords are not stored (NFR3). The Angular app posts credentials to the **Capstone BFF**; the BFF calls PlayClay Login (`API_docs/QA_PlayClay_Login_Service.docx`: `userName`, password per service rules, `appName` **PlayClay**, `channel` **Web**). On success the BFF stores `cognitoToken` and `organizationId` in the **server session** and sets an **HttpOnly** session cookie for the SPA (R23, NFR3).
 
 ---
 
@@ -400,7 +401,7 @@ R8.AC2  (edge case)
 Given the lead has no activities
 When the Lead Details page opens
 Then the lead fields are shown
-And the timeline states that there is no activity
+And the timeline shows "No activity yet"
 
 R8.AC3  (edge case)
 Given the Activities API fails or times out
@@ -421,7 +422,7 @@ And a Next up panel shows the next scheduled or most recent follow-up activity w
 And the layout matches the approved mockup except write controls are absent (see R9.AC1)
 ```
 
-**Notes / examples:** Layout and labelling follow `design/UI/LeadDetails (1).png` (section 2.1). Single-lead fetch: `GET …/dev/playclay/leads` with `orgId`, `leadId` (= `_id`), `offset=0`, `limit=1` (`API_docs/PlayClay_Lead_Details_Service.docx`). Activities: `GET …/dev/playclay/activity` with `orgId`, `leadId`, paging (`API_docs/PlayClay_Activity_Service.docx`). UI mapping summary in `design.md` §6.2.3–6.3.2.
+**Notes / examples:** **Q-B5 (2026-12-22):** Lead Details uses the same empty-activity text as Analysis: **"No activity yet"**. Layout and labelling follow `design/UI/LeadDetails (1).png` (section 2.1). Single-lead fetch: `GET …/dev/playclay/leads` with `orgId`, `leadId` (= `_id`), `offset=0`, `limit=1` (`API_docs/PlayClay_Lead_Details_Service.docx`). Activities: `GET …/dev/playclay/activity` with `orgId`, `leadId`, paging (`API_docs/PlayClay_Activity_Service.docx`). UI mapping summary in `design.md` §6.2.3–6.3.2.
 
 ---
 
@@ -555,7 +556,7 @@ When the Snapshot is shown
 Then the owner is shown as missing, not as an invented value
 ```
 
-**Notes / examples:** Completeness denominator (Q2 confirmed): **Email** (`email`), **Enquiry Source** (`enquiry_source`, else `lead_source`), **Rating** (`rating`), **Company Name** (`company`), **Status** (`lead_status`). See `design.md` §5.1 and `completeness-fields.json`.
+**Notes / examples:** Completeness denominator (Q2 confirmed): **Email** (`email`), **Enquiry Source** (`enquiry_source`, else `lead_source`), **Rating** (`rating`), **Company Name** (`company`), **Status** (`lead_status`). See `design.md` §5.1 and `completeness-fields.json`. **Q-B4 (2026-12-22):** lead age is today’s UTC calendar date minus the lead `created_date` UTC calendar date. A lead created today has age 0. The same UTC calendar-day rule is used for Lead Details “days as lead”.
 
 ---
 
@@ -583,15 +584,41 @@ And the result is the same every time for the same data and the same ICP rules v
 R13.AC2  (edge case)
 Given a lead is missing a value for an ICP field
 When the Fit section is shown
-Then that field is flagged as missing
+Then that field is flagged as "Missing"
+And that field is left out of the Fit score calculation
 
 R13.AC3  (edge case)
 Given company size and country are not available from the data source
 When the Fit section is shown
 Then the company size and country criteria show "Not available"
+
+R13.AC4  (Q-B3 — whole-value match)
+Given a lead title is "VP Sales"
+When the Fit section is shown
+Then Buyer role is not a Match for the ICP value "VP"
+
+R13.AC5  (Q-B3 — unknown filled value)
+Given a lead industry is "Agriculture"
+When the Fit section is shown
+Then Industry is "No match"
+And Industry stays in the Fit score calculation
+
+R13.AC6  (Q-B3 — bands)
+Given a Fit score of 70% or more
+When the Fit section is shown
+Then the band is "Strong fit"
+And a score from 40% to 69.9% shows "Moderate fit"
+And a score below 40% shows "Weak fit"
 ```
 
 **Notes / examples:** ICP rules **version 1.0** are confirmed (Q2). Implement in `icp-rules-v1.0.json` from the table below (`design.md` §5.1).
+
+**Q-B3 (2026-12-22):**
+- Matching is **whole-value** and case-insensitive after trim. The lead value must equal an ICP list value. Partial text such as `VP Sales` does not match `VP`. Extra PlayClay spellings belong in the ICP lists.
+- A filled value that is not in the Match or Partial lists is **No match** (0 points, still included in the score).
+- Bands: **Strong fit** at 70% or more; **Moderate fit** from 40% to 69.9%; **Weak fit** below 40%. If no ICP field has a value, the band is **Not enough data**.
+
+**Q-B6 (2026-12-22):** an empty ICP field is **"Missing"** and is left out of the score. **"Not available"** is used only for company size and country (R13.AC3).
 
 **Example ICP rules (version 1.0 — approved)**
 
@@ -610,7 +637,8 @@ Step 1: give each result a value
 | Match | 1 (earns the full weight) |
 | Partial | 0.5 (earns half the weight) |
 | No match | 0 (earns nothing) |
-| Not available | Left out of the calculation |
+| Missing | Left out of the calculation |
+| Not available | Left out of the calculation; company size and country only |
 
 Step 2: points = weight × value
 
@@ -622,13 +650,20 @@ Example lead: a Sales Manager at a manufacturing company, who came from a webina
 | Buyer role | 25 | Sales Manager | Partial (0.5) | 25 × 0.5 = 12.5 |
 | Lead source | 20 | Webinar | Partial (0.5) | 20 × 0.5 = 10 |
 | Status | 15 | Working | Match (1) | 15 × 1 = 15 |
-| Rating | 15 | (empty) | Not available | left out |
+| Rating | 15 | (empty) | Missing | left out |
 
 Step 3: divide by the weight that could be checked
 
 Points earned: 25 + 12.5 + 10 + 15 = 62.5
 Weight that had data: 25 + 25 + 20 + 15 = 85 (Rating's 15 is left out)
 Fit score: 62.5 ÷ 85 = 73.5%, which is a Strong fit (70% or more).
+
+| Band | Score |
+|---|---|
+| Strong fit | 70% or more |
+| Moderate fit | 40% to 69.9% |
+| Weak fit | below 40% |
+| Not enough data | no ICP field has a value |
 
 ---
 
@@ -642,7 +677,7 @@ Fit score: 62.5 ÷ 85 = 73.5%, which is a Strong fit (70% or more).
 **Requirement (EARS)**
 ```
 WHEN the Activity section is shown
-THE SYSTEM SHALL compute from Activities API data, without AI, and display the activity timeline and the 30, 60 and 90-day trend by channel.
+THE SYSTEM SHALL compute from Activities API data, without AI, and display the activity timeline and the cumulative 30, 60 and 90-day trend by channel.
 ```
 
 **Acceptance criteria**
@@ -652,15 +687,23 @@ Given a lead has emails, calls, meetings and notes
 When the Activity section is shown
 Then the timeline lists them
 And the 30, 60 and 90-day trend is shown for each channel
+And each window is cumulative: the 60-day count includes activities already counted in 30 days, and the 90-day count includes activities already counted in 60 days
 
 R14.AC2  (edge case)
 Given the Activities API fails or times out
 When the Activity section is shown
 Then the section shows an error message
 And no activity numbers are displayed
+
+R14.AC3  (cumulative windows — Q-B1)
+Given a lead has one call 10 days ago and one call 45 days ago
+When the Activity section is shown
+Then the Calls channel shows 1 in the 30-day column
+And 2 in the 60-day column
+And 2 in the 90-day column
 ```
 
-**Notes / examples:** Channels are emails, calls, meetings and notes.
+**Notes / examples:** Channels are emails, calls, meetings and notes. **Q-B1 (2026-12-22):** the 30, 60 and 90-day trends are **cumulative** windows (last 30 days, last 60 days, last 90 days). They are not separate bands (0–30, 31–60, 61–90). An activity in the last 30 days is counted in all three columns. An activity 45 days ago is counted in the 60-day and 90-day columns only. **Q-B4 (2026-12-22):** “days ago” uses UTC calendar dates. An activity is in the N-day window when its UTC date is today or within the previous N UTC dates. Future UTC dates are excluded.
 
 ---
 
@@ -724,11 +767,11 @@ Then that statement is not displayed
 R16.AC3  (edge case)
 Given the lead has too little data to summarise
 When the AI summary is shown
-Then the section says there is not enough data
+Then the section shows "Not enough data for an AI summary."
 And it does not infer missing facts
 ```
 
-**Notes / examples:** **120-word** maximum is confirmed (Q2). Model call goes through the Capstone BFF (R-AI6), not Bedrock from the browser. **Enforcement:** the BFF prompt requests ≤120 words; the BFF `AiOutputValidator` **hard-rejects** a summary whose grounded text exceeds 120 words (no silent truncate). Unlinked statements are **soft-dropped** (R16.AC2 / R-AI5); if none remain, show "not enough data" (R16.AC3). Bedrock or hard-validation failure → that section unavailable — do **not** substitute local rule-generated summary when AI is enabled.
+**Notes / examples:** **120-word** maximum is confirmed (Q2). Model call goes through the Capstone BFF (R-AI6), not Bedrock from the browser. **Enforcement:** the BFF prompt requests ≤120 words; the BFF `AiOutputValidator` **hard-rejects** a summary whose grounded text exceeds 120 words (no silent truncate). Unlinked statements are **soft-dropped** (R16.AC2 / R-AI5); if none remain, show "Not enough data for an AI summary." (R16.AC3). Bedrock or hard-validation failure → that section unavailable — do **not** substitute local rule-generated summary when AI is enabled.
 
 ---
 
@@ -775,7 +818,7 @@ When the Risks and gaps section is shown
 Then no email+phone duplicate heuristic is applied
 ```
 
-**Notes / examples:** **Duplicates (Q3):** if `is_duplicate` is on the record, use it. Otherwise, when the lead has both email and phone, flag **possible duplicate** if another organisation lead has the **same normalised email and phone** (see `design.md` §5.2, `DuplicateCheckService`). Stalled threshold **7 days** (Q2). **AI path:** unlinked risk items are soft-dropped by the BFF validator; if none remain, show "no risks or gaps were found". Hard Bedrock/validation failure → section unavailable (not a local-rule substitute when AI is enabled).
+**Notes / examples:** **Duplicates (Q3):** if `is_duplicate` is on the record, use it. Otherwise, when the lead has both email and phone, flag **possible duplicate** if another organisation lead has the **same normalised email and phone** (see `design.md` §5.2, `DuplicateCheckService`). Stalled threshold **7 UTC calendar days** (Q2, Q-B4): last activity UTC date is 7 or more days before today. **AI path:** unlinked risk items are soft-dropped by the BFF validator; if none remain, show "no risks or gaps were found". Hard Bedrock/validation failure → section unavailable (not a local-rule substitute when AI is enabled).
 
 ---
 
@@ -803,11 +846,11 @@ And a reason linked to the lead's data is shown
 R18.AC2  (edge case)
 Given the lead has too little data to suggest a step
 When the Next best action section is shown
-Then the section says there is not enough data
+Then the section shows "Not enough data for a next best action."
 And no step is invented outside the fixed list
 ```
 
-**Notes / examples:** Fixed list (Q4): `schedule_first_call`, `send_follow_up_email`, `qualify_gather_fields`, `mark_low_priority_nurture` — labels in `design.md` §5.2 / `next-actions.json`. Follow-up email is a **category only** (no draft body). **Enforcement:** BFF validates `actionId` ∈ Q4 and that `reason.sourceRefs` resolve to payload fields (dotted keys normalized). Invalid `actionId` or unlinked reason → section **unavailable** (hard fail). Model `enoughData: false` → "not enough data" (R18.AC2). When AI is enabled, do **not** substitute the local rule `NextActionService` for a failed Bedrock call.
+**Notes / examples:** Fixed list (Q4): `schedule_first_call`, `send_follow_up_email`, `qualify_gather_fields`, `mark_low_priority_nurture` — labels in `design.md` §5.2 / `next-actions.json`. Follow-up email is a **category only** (no draft body). **Enforcement:** BFF validates `actionId` ∈ Q4 and that `reason.sourceRefs` resolve to payload fields (dotted keys normalized). Invalid `actionId` or unlinked reason → section **unavailable** (hard fail). Model `enoughData: false` → "Not enough data for a next best action." (R18.AC2). When AI is enabled, do **not** substitute the local rule `NextActionService` for a failed Bedrock call.
 
 ---
 
@@ -829,12 +872,12 @@ THE SYSTEM SHALL record the decision.
 R19.AC1
 Given a next best action is shown
 When the rep selects Accept
-Then the decision "accept" is recorded with leadId, suggestedActionId, decidedAt and userName (Q7)
+Then the decision "accept" is recorded with leadId, suggestedActionId and decidedAt (Q7)
 
 R19.AC2
 Given a next best action is shown
 When the rep selects Dismiss
-Then the decision "dismiss" is recorded with leadId, suggestedActionId, decidedAt and userName (Q7)
+Then the decision "dismiss" is recorded with leadId, suggestedActionId and decidedAt (Q7)
 
 R19.AC3  (edge case)
 Given recording the decision fails
@@ -842,7 +885,7 @@ When the rep selects Accept or Dismiss
 Then the rep is told the decision was not recorded
 ```
 
-**Notes / examples:** Accepting does not change lead data (see R9). **Q7:** each stored decision includes **`leadId`**, **`decision`** (`accept` \| `dismiss`), **`suggestedActionId`**, **`decidedAt`** (ISO-8601 UTC), **`userName`** (`design.md` §5.4). Browser storage only; latest decision per lead overwrites the previous.
+**Notes / examples:** Accepting does not change lead data (see R9). **Q7 / Q-B2 (2026-12-22):** each stored decision includes **`leadId`**, **`decision`** (`accept` \| `dismiss`), **`suggestedActionId`**, **`decidedAt`** (ISO-8601 UTC) (`design.md` §5.4). Decisions are kept in browser storage only, not in a database, so the record does **not** include `userName` (NFR3). Latest decision per lead overwrites the previous.
 
 ---
 
@@ -998,14 +1041,15 @@ And no lead or activity payload is returned to the browser
 |---|---|---|---|---|
 | NFR1 | Performance | WHEN a rep opens the Lead Analysis page THE SYSTEM SHALL load it using the cached analysis. (Intent baseline R8) | **p95** page load **≤ 3 seconds** with warm cache (Q2/Q8 confirmed) | Load test / perf script |
 | NFR2 | Freshness | WHEN a lead or its activities change THE SYSTEM SHALL update the analysis. (Intent baseline R7) | Updated within **15 minutes** of the change (Q2 confirmed) | Automated test with a changed lead and activity |
-| NFR3 | Security | THE SYSTEM SHALL NOT store the user name or password. THE SYSTEM SHALL NOT place a user name, password, or PlayClay authorisation token in source code, Angular application memory, or browser storage (localStorage, sessionStorage, IndexedDB), or logs. The PlayClay token SHALL be held only in the **Capstone BFF** server session and SHALL be associated with the browser only via an **HttpOnly** (and Secure in HTTPS) session cookie. THE SYSTEM SHALL NOT place AWS access keys, secret keys, or Bedrock credentials in the Angular client bundle, browser storage, or git; AWS credentials SHALL exist only in the Capstone BFF environment or secret store (local `.env` gitignored; host secrets in staging). | 0 passwords; 0 PlayClay tokens readable by JS; 0 AWS keys in SPA/repo | SAST, secret scan, cookie flags review, network review |
+| NFR3 | Security | THE SYSTEM SHALL NOT store the password. THE SYSTEM SHALL NOT place a password or PlayClay authorisation token in source code, Angular application memory, or browser storage (localStorage, sessionStorage, IndexedDB), or logs. THE SYSTEM SHALL NOT place a user name in browser storage (localStorage, sessionStorage, IndexedDB) or logs. The signed-in user name MAY be held in Angular memory for the current session display only, restored from the Capstone BFF session. The PlayClay token SHALL be held only in the **Capstone BFF** server session and SHALL be associated with the browser only via an **HttpOnly** (and Secure in HTTPS) session cookie. THE SYSTEM SHALL NOT place AWS access keys, secret keys, or Bedrock credentials in the Angular client bundle, browser storage, or git; AWS credentials SHALL exist only in the Capstone BFF environment or secret store (local `.env` gitignored; host secrets in staging). | 0 passwords; 0 user names in browser storage; 0 PlayClay tokens readable by JS; 0 AWS keys in SPA/repo | SAST, secret scan, cookie flags review, network review |
 | NFR4 | Privacy | THE SYSTEM SHALL NOT send lead personal data to services outside the **approved environment** (PlayClay staging APIs, the **Capstone BFF**, and sponsor-approved **Amazon Bedrock** in the staging AWS account/region). THE SYSTEM SHALL NOT send gender, email or phone to the AI model; other retrieved lead/activity fields for that lead may be sent (Q13). (Intent baseline R4) | 0 outbound AI/lead payloads outside approved endpoints; 0 gender/email/phone in Bedrock request bodies | Automated check in CI |
 | NFR5 | Data access | THE SYSTEM SHALL retrieve lead data only from the Lead Information API and activity data only from the Activities API (via the Capstone BFF), and SHALL NOT read PlayClay's database directly. (Intent baseline R12) | 0 other data sources; 0 browser→PlayClay calls | Code review, network test |
-| NFR6 | Availability | Not specified in intent.md. | To be defined (see Q9) | To be defined |
-| NFR7 | Accessibility | Not specified in intent.md. | To be defined (see Q9) | To be defined |
+| NFR6 | Availability | WHEN a rep opens Sign-in, Leads, Lead Details or Lead Analysis THE SYSTEM SHALL show the page or a clear error. THE SYSTEM SHALL NOT leave the page on a silent hang. v1 has no production uptime SLA. | Page or error shown; request timeout 30 seconds (Q-D1) | Timeout tests; page-load / error-path checks |
+| NFR7 | Accessibility | THE SYSTEM SHALL meet **WCAG 2.2 AA** on Sign-in, Leads, Lead Details and Lead Analysis: text contrast at least 4.5:1, and every link and control has an accessible name. | 0 WCAG 2.2 AA contrast or name failures on the four v1 pages | axe / accessibility scan |
 | NFR8 | Observability / audit | THE SYSTEM SHALL record every Accept and Dismiss decision (see R19). | Every decision recorded | Test of R19 |
 | NFR9 | Delivery | THE SYSTEM SHALL build and deploy automatically from its own GitHub repository through its own CI/CD pipeline, to the staging/training environment only. For v1, **SPA CD** (e.g. GitHub Pages) is in scope; **Capstone BFF CD** waits on an agreed staging host (**Q18**). | No production deployment; SPA pipeline present; BFF host TBD | Pipeline review |
 | NFR10 | Determinism | THE SYSTEM SHALL compute Snapshot, Fit and Activity by fixed rules in code, each with a version number, and SHALL NOT use AI for them. (Intent baseline R2) | 0 AI calls in these three sections | Code review, unit tests |
+| NFR11 | Input safety | THE SYSTEM SHALL render lead and activity text as text, never as HTML. Sign-in user name and password SHALL be at most **128** characters. THE Capstone BFF SHALL reject a login body whose user name or password exceeds 128 characters. | 0 HTML injection from lead/activity text; login fields ≤ 128 | UI render review; login length tests |
 
 ## 6. AI behaviour requirements (if the feature contains AI)
 | ID | Requirement (EARS) | Acceptance check |
@@ -1079,7 +1123,10 @@ Intent measures are numbered here in the order listed in intent section 12: M1 r
 | NFR5 | US-03, US-05, US-12, US-14 | — | T2, T28 | | Done |
 | NFR8 | US-09 | M6 | T19 | | Done |
 | NFR9 | US-11 | — | T1, T22 | | Done |
+| NFR6 | US-01, US-03, US-05, US-07 | — | T4, T6, T8, T10 | | Done |
+| NFR7 | US-01, US-03, US-05, US-07 | — | T4, T6, T8, T10 | | In Progress |
 | NFR10 | US-07 | — | T11, T13 | | Done |
+| NFR11 | US-01, US-14 | — | T4, T26 | | Done |
 | US-11 | — | — | T1, T22 | US-11.AC1 | Done |
 | US-12 | — | — | T2, T29 | US-12.AC1 | Done |
 | US-13 | — | — | T23, T24 | US-13.AC1–2 | Done |
@@ -1088,9 +1135,9 @@ Intent measures are numbered here in the order listed in intent section 12: M1 r
 ## 10. Approval — Gate G2
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Product owner | Abdul Khadar Md | | |
-| Business analyst | Madhuri Yedida | | |
-| QA lead (testability review) | | | |
+| Product owner | Abdul Khadar Md | Approved | 2026-12-22 |
+| Business analyst | Madhuri Yedida | Approved | 2026-12-22 |
+| QA lead (testability review) | | Pending QA re-test | |
 
 ## 11. Change log
 | Version | Date | Author | Change |
@@ -1117,3 +1164,9 @@ Intent measures are numbered here in the order listed in intent section 12: M1 r
 | 2.9 | 2026-12-21 | Capstone team | §2.1 points to design §6.4.1 shared chrome / tokens; visual polish does not change R9 omissions |
 | 2.10 | 2026-12-21 | Capstone team | §9: T20–T25 closed — R21/NFR1/NFR2/US-13/US-14/R23/R-AI6 marked Done |
 | 2.11 | 2026-12-21 | Capstone team | R23/NFR9 notes: Q18 BFF host undecided; SPA CD only; BFF remains local until host chosen |
+| 2.12 | 2026-12-22 | Capstone team | Q-B1: R14 30/60/90-day activity trends are cumulative windows, matching current app behaviour |
+| 2.13 | 2026-12-22 | Capstone team | Q-B2 / DEF-014: NFR3 wins; decision records stay in browser storage without `userName` because they are not kept in a database |
+| 2.14 | 2026-12-22 | Capstone team | Q-B3 / DEF-010: Fit uses whole-value matching; unknown filled values are No match; bands are Strong / Moderate / Weak fit |
+| 2.15 | 2026-12-22 | Capstone team | Q-B4: lead age, days as lead, 7-day stall, and 30/60/90 windows use UTC calendar days |
+| 2.16 | 2026-12-22 | Capstone team | Q-B5: official empty-state copy — User name/Password is required; No activity yet; Not enough data for an AI summary / next best action |
+| 2.17 | 2026-12-22 | Capstone team | Q-B6 Missing empty ICP fields; Q-B7 NFR11 input safety; Q-B8 NFR6/NFR7 criteria; Q-B10 G2 approval rows filled |

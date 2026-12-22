@@ -168,6 +168,67 @@ describe('AnalysisPageComponent', () => {
     expect(text).toContain('Sam is New.');
   });
 
+  it('names the source field on AI summary, risks, and next action (DEF-006 / R-AI1)', async () => {
+    await setup(
+      analysisEntry({
+        summary: {
+          enoughData: true,
+          statements: [{ text: 'Sam is New.', sourceRefs: ['lead_status'] }],
+          wordCount: 3,
+        },
+        risks: {
+          noneFound: false,
+          risks: [
+            {
+              id: 'no-owner',
+              text: 'No owner is assigned on this lead.',
+              sourceRefs: ['owner'],
+            },
+          ],
+        },
+        nextAction: {
+          enoughData: true,
+          actionId: 'schedule_first_call',
+          actionLabel: 'Schedule first call',
+          reason: { text: 'New lead.', sourceRefs: ['lead_status'] },
+        },
+      }),
+    );
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('lead_status');
+    expect(text).toContain('owner');
+    expect(text).not.toContain('Lead field');
+    const chips = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.chip'),
+    ).map((el) => el.textContent?.trim());
+    expect(chips).toContain('lead_status');
+    expect(chips).toContain('owner');
+    expect(chips).not.toContain('Risk');
+  });
+
+  it('lists every activity on the analysis timeline (DEF-008 / R14.AC1)', async () => {
+    const timeline = Array.from({ length: 9 }, (_, i) => ({
+      key: `a${i}`,
+      kind: 'activity' as const,
+      title: `Call ${i + 1}`,
+      subtitle: '',
+      dateLabel: '16 Dec',
+      monthLabel: 'December 2026',
+    }));
+    await setup(
+      analysisEntry({
+        activity: {
+          empty: false,
+          timeline,
+          trends: [],
+        },
+      }),
+    );
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Call 1');
+    expect(text).toContain('Call 9');
+  });
+
   it('exposes Sign out on analysis (R4.AC1 / T20)', async () => {
     await setup();
     const btn = (fixture.nativeElement as HTMLElement).querySelector(

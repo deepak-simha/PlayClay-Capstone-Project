@@ -17,12 +17,12 @@ Purpose: the few rules that decide trade-offs when the spec is silent. Each one 
 |---|---|
 | Spec ID | `SPEC-playclay-lead-screens` |
 | Intent | `intent.md` (Approved) |
-| Requirements | `requirements.md` v2.11 (2026-12-21) |
-| Design | `design.md` v3.5 (ADR-13 + AI validator + brand UI; Q18 BFF host open) |
+| Requirements | `requirements.md` v2.17 (2026-12-22) |
+| Design | `design.md` v3.10 (ADR-13 + AI validator + brand UI; Q18 BFF host open) |
 | Stories | `US-01` to `US-14` (epics E0–E4; E0 = enablers) |
 | Status | Approved |
-| Version | 0.10 |
-| Last updated | 2026-12-21 |
+| Version | 0.11 |
+| Last updated | 2026-12-22 |
 
 ## The one-line test
 
@@ -59,7 +59,7 @@ Snapshot, Fit and Activity are always computed in code with versioned rules—ne
 All retrieved lead and activity fields for that lead may be sent to the model **except gender, email and phone** (Q13 deny-list). The Capstone BFF enforces the deny-list before Bedrock. If an activity or lead fetch fails, the model is given only what was retrieved and the UI states what was missing—no inference to paper over API gaps. *(intent: Constraints; requirements R22, NFR4; `design.md` §5.5)*
 
 **P9. The rep owns the next step.**
-The system suggests one action from a fixed list with a cited reason; the rep accepts or dismisses, and every decision is recorded with **leadId, decision, suggestedActionId, decidedAt, userName** (Q7, `design.md` §5.4). Accepting does not change lead data in PlayClay. *(intent: Section 7–8, baseline R6; requirements R18, R19, NFR8)*
+The system suggests one action from a fixed list with a cited reason; the rep accepts or dismisses, and every decision is recorded with **leadId, decision, suggestedActionId, decidedAt** (Q7, Q-B2, `design.md` §5.4). The record stays in browser storage and does not include `userName`, because decisions are not stored in a database (NFR3). Accepting does not change lead data in PlayClay. *(intent: Section 7–8, baseline R6; requirements R18, R19, NFR3, NFR8)*
 
 **P10. Freshness is visible and cache-backed.**
 Analysis is served from a cache so Lead Analysis loads within three seconds (**p95**, Q2); it is refreshed within fifteen minutes of lead or activity changes. The page shows when the analysis was done and which ICP rules version applied to Fit. *(intent: Section 8, Constraints; requirements R20, NFR1, NFR2)*
@@ -101,7 +101,7 @@ No production user names, passwords, tokens, AWS keys, or real lead payloads in 
 intent (G1, approved) → requirements (G2, approved) → design (G3) → tasks (G4 per PR). Gaps found in build flow back to the spec and re-approval.
 
 **P21. Open questions block what they block, and nothing else.**
-See `design.md` §14 (e.g. Q9, Q18, Q19). Do not silently guess answers into production behaviour. Cancelled/superseded items (Q15–Q17 browser token / Cognito Bedrock / browser→PlayClay CORS) must not be reintroduced without a new ADR.
+See `design.md` §14 (e.g. Q18, Q19). Do not silently guess answers into production behaviour. Cancelled/superseded items (Q15–Q17 browser token / Cognito Bedrock / browser→PlayClay CORS) must not be reintroduced without a new ADR.
 
 **P22. Testable or it isn't a requirement.**
 EARS + Given/When/Then including edge cases; tests trace to acceptance criteria.
@@ -137,3 +137,4 @@ Success measures from intent (M1–M6) without violating P11.
 | 0.8 | 2026-12-17 | Capstone team | Stories include E0 enablers US-11–US-13 (requirements v2.4) |
 | 0.9 | 2026-12-20 | Capstone team | **Full Capstone BFF (ADR-13):** P11 Bedrock via BFF + AWS keys on server; P12/P13 SPA→BFF only + HttpOnly session; P18/P19/P21 sync; requirements v2.7 / design v3.1 |
 | 0.10 | 2026-12-21 | Capstone team | P16: soft-drop unlinked; hard-fail summary >120; strict next-action; no local-AI fallback; requirements v2.8 / design v3.2 |
+| 0.11 | 2026-12-22 | Capstone team | Q-B2: P9 decision record drops `userName`; NFR3 wins because decisions are browser-only, not in a database |
