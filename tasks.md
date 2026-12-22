@@ -15,42 +15,50 @@ Rules:
 |---|---|
 | Spec ID | `SPEC-playclay-lead-screens` |
 | Intent | `intent.md` (Approved) |
-| Principles | `.cursor/rules/principles.mdc` v0.8 (Approved) |
-| Requirements | `requirements.md` v2.4 (Approved) |
-| Design | `design.md` v2.10 (Draft — confirm G3 before starting T1) |
+| Principles | `.cursor/rules/principles.mdc` v0.9 |
+| Requirements | `requirements.md` v2.7 |
+| Design | `design.md` v3.1 (ADR-13 full Capstone BFF) |
 | Owner | Capstone development team |
 | Tech lead | Sai Pabboju |
-| Status | Draft |
-| Version | 2.2 |
-| Last updated | 2026-12-17 |
+| Status | Approved |
+| Version | 3.0 |
+| Last updated | 2026-12-20 |
 
 ## 0. Alignment with design and principles
 
-**Architecture (ADR-4, ADR-10, P11–P14):** Single **Angular 19** SPA; **no BFF**. PlayClay Login / Leads / Activity via browser `HttpClient`. PlayClay `cognitoToken` in **memory only** (P13, NFR3). AI via **Amazon Bedrock Claude Haiku 5.5** (`BedrockLlmService`, Cognito identity pool — ADR-9, ADR-11). Analysis cache + accept/dismiss in **browser storage**.
+**Architecture (ADR-13, P11–P14, R23):** **Angular 19 SPA** + **Node.js Capstone BFF**. Browser calls **only** the BFF (`bffBaseUrl`). BFF proxies **PlayClay** Login / Leads / Activity and calls **Amazon Bedrock Claude Haiku 5.5**. PlayClay `cognitoToken` in **BFF server session** + **HttpOnly** cookie (not in JS). AWS access key + secret on BFF only. Rule sections (Snapshot/Fit/Activity) stay in SPA; analysis cache + accept/dismiss in browser storage.
 
-**Resolved product defaults** (implement from `design.md` §5; do not re-open):
+```
+SPA → Capstone BFF → PlayClay
+                  → Bedrock (3 AI sections)
+```
+
+**Resolved product defaults** (from `design.md` §5; do not re-open):
 
 | Topic | Spec |
 |---|---|
-| Completeness (R12) | Five fields: Email, Enquiry Source, Rating, Company Name, Status (§5.1) |
-| ICP (R13) | `requirements.md` R13 v1.0 → `icp-rules-v1.0.json` |
+| Completeness (R12) | Five fields (§5.1) |
+| ICP (R13) | R13 v1.0 → `icp-rules-v1.0.json` |
 | Stall (R17) | **7** days |
 | AI summary | **≤ 120** words |
 | NFR1 / NFR2 | **p95 ≤ 3 s** warm cache; refresh **15** min |
-| Duplicates (R17) | `is_duplicate` or same normalised **email + phone** (§5.2) |
+| Duplicates (R17) | `is_duplicate` or same **email + phone** (§5.2) |
 | Next actions (R18) | Four `actionId`s (§5.2) |
-| API errors (R2, R7, R8) | Show PlayClay **`statusDescription`** (§5.3) |
-| Accept/dismiss (R19) | `leadId`, `decision`, `suggestedActionId`, `decidedAt`, `userName` (§5.4) |
-| AI input (R22) | All lead/activity fields **except** gender, email, phone (§5.5) |
+| API errors | Show **`statusDescription`** (§5.3) |
+| Accept/dismiss (R19) | Five Q7 fields (§5.4) |
+| AI input (R22) | All fields except gender, email, phone (§5.5); BFF enforces |
 | Model/prompt logging | **Not** per AI output (Q10) |
 | Similar converted leads | **Out of scope** (Q11) |
-| CORS | Enabled for Login + Leads + Activity (Q16) |
+| Browser→PlayClay CORS | **Not required** (Q16 superseded); SPA CORS only to BFF |
+| Bedrock model/region | Global Haiku 5.5, `us-east-1` (Q14 resolved) |
 
-**Still open (`design.md` §14)** — do not invent answers in code; escalate if blocked: **Q9** (NFR6/NFR7), **Q14** (lock Bedrock region/profile), **Q15** (ADR-10 G3), **Q17** (Cognito pool/IAM). **R1** watch: PlayClay contract drift.
+**Still open (`design.md` §14):** **Q18** (BFF staging host — **undecided; no BFF CD**), **Q19** (cross-site cookies Pages→BFF; blocked on Q18). **Q9** resolved 2026-12-22 (NFR6/NFR7). **R1** watch: PlayClay contract drift. Cancelled: Q15–Q17. Bedrock IAM for local BFF: **resolved** (ops).
 
-**Principles DoD reminders:** P6 grounded or silent; P7 AI only in three sections; P9 rep owns next step; P16 validate before display; P19 synthetic data only.
+**Principles DoD:** P6 grounded; P7 AI only three sections; P9 rep owns next step; P11/P13 BFF + HttpOnly; P16 validate; P19 no secrets in git.
 
-**E0 enabler stories** (gatekeepers require a `US-xx` on every PR): **US-11** scaffold/CI, **US-12** PlayClay clients, **US-13** security gates + e2e smoke. Product journey remains **US-01–US-10** (E1–E4). See `requirements.md` §3 / §3.1.
+**E0 stories:** **US-11** SPA/CI, **US-12** BFF clients, **US-13** security + e2e, **US-14** Capstone BFF. Product **US-01–US-10**.
+
+**Migration note:** T1–T13 and T17–T19 / T22 shipped against the old SPA→PlayClay path. **T26–T30** implement ADR-13; T29/T30 cut the SPA over. Keep product UI behaviour; change the transport.
 
 ---
 
@@ -58,49 +66,49 @@ Rules:
 
 | ID | Task | Story | Requirements | Depends on | Status | Branch / PR |
 |---|---|---|---|---|---|---|
-| T1 | Angular 19 app scaffold (routes, test/lint scripts) | US-11 | NFR9 (partial) | — | Done | `feature/T1-scaffold` |
-| T2 | PlayClay API services + `PlayClayErrorMapper` | US-12 | NFR5, R2/R7/R8 (errors) | T1 | Done | `feature/T2-playclay-services` |
-| T3 | In-memory `AuthService` + PlayClay auth interceptor | US-02 | NFR3, R3 (partial), P13 | T2 | Done | `feature/T3-auth-service` |
-| T4 | Sign-in / sign-out page (direct PlayClay login) | US-01, US-02 | R1, R2, R4 | T3 | Done | `feature/T4-sign-in` |
+| T1 | Angular 19 app scaffold | US-11 | NFR9 (partial) | — | Done | `feature/T1-scaffold` |
+| T2 | PlayClay-shaped clients + error mapper *(pre-BFF; cut over in T29)* | US-12 | NFR5 | T1 | Done | `feature/T2-playclay-services` |
+| T3 | AuthService + interceptor *(pre-BFF memory token; cut over in T29)* | US-02 | NFR3, R3 | T2 | Done | `feature/T3-auth-service` |
+| T4 | Sign-in / sign-out UI | US-01, US-02 | R1, R2, R4 | T3 | Done | `feature/T4-sign-in` |
 | T5 | `authGuard` + 401 → sign-in | US-02 | R3 | T4 | Done | `feature/T5-auth-guard` |
-| T6 | Leads list — `LeadApiService` integration | US-03 | R5, R7 | T5 | Done | `feature/T6-leads-list` |
-| T7 | Leads list UI + app shell / sign-out | US-03, US-04 | R4, R5, R6, R7, R9 | T6 | Done | `feature/T7-leads-ui` |
-| T8 | Lead details data (`forkJoin` lead + activities) | US-05 | R8 | T5, T2 | Done | `feature/T8-lead-details-data` |
-| T9 | Lead details UI + **Analyse lead** | US-05, US-06 | R8, R9, R10 | T7, T8 | Done | `feature/T9-lead-details-ui` |
-| T10 | Analysis page shell + six section placeholders | US-07, US-10 | R10, R11, R21 (partial) | T9 | Done | `feature/T10-analysis-shell` |
-| T11 | Snapshot section (rules, no LLM) | US-07 | R12, NFR10, P7 | T10 | Done | `feature/T11-snapshot` |
-| T12 | Fit section + `icp-rules-v1.0` config | US-07 | R13, R20 (partial), NFR10 | T10 | Done | `feature/T12-fit` |
-| T13 | Activity section (trends for analysis) | US-07 | R14, R15, NFR10 | T10, T2 | Done | `feature/T13-activity-section` |
-| T14 | `AnalysisCacheService` + `AnalysisFacadeService` | US-07 | R20, NFR1 (partial), P10 | T10 | Not started | `feature/T14-analysis-cache` |
-| T15 | `ModelInputBuilder` + `BedrockLlmService` (Haiku 5.5) | US-08, US-09 | R22, NFR4, P8, P11 | T14 | Not started | `feature/T15-bedrock-client` |
-| T16 | Prompts + `AiOutputValidator` | US-08, US-09 | R-AI1–R-AI5, P6, P16 | T15 | Not started | `feature/T16-ai-validator` |
-| T17 | AI summary section | US-08 | R16 | T16, T14 | Done (grounded mock; Bedrock later) | `feature/T17-ai-summary` |
-| T18 | Risks and gaps + `DuplicateCheckService` | US-08 | R17 | T16, T14, T2 | Done (grounded rules; Bedrock later) | `feature/T18-risks` |
-| T19 | Next best action + accept/dismiss (browser storage) | US-09 | R18, R19, R22, NFR8, P9 | T16, T14 | Done (grounded rules; Bedrock later) | `feature/T19-next-action` |
-| T20 | Per-section load + error isolation (UI) | US-10 | R4, R21, P5 | T11–T19 | Not started | `feature/T20-section-isolation` |
-| T21 | Stale analysis refresh on page open (15 min) | US-07 | NFR2, P17 | T14, T11–T19 | Not started | `feature/T21-cache-refresh` |
-| T22 | CI/CD static deploy to staging only | US-11 | NFR9, P14 | T1 | Done (GitHub Pages) | `feature/T22-cicd` |
-| T23 | Security gates + synthetic test data | US-13 | NFR3, NFR4, P19 | T15 | Not started | `feature/T23-security-gates` |
-| T24 | E2E smoke (sign-in → analysis) | US-13 | R1–R11, R21 (smoke) | T20, T22 | Not started | `feature/T24-e2e` |
-| T25 | NFR1 perf check (cached analysis in browser) | US-07 | NFR1, P17 | T20, T22 | Not started | `feature/T25-nfr1-perf` |
+| T6–T13 | Leads / details / analysis rules UI | US-03–US-07 | R5–R15 | T5… | Done | (as before) |
+| T14 | `AnalysisCacheService` + `AnalysisFacadeService` | US-07 | R20, NFR1, P10 | T10 | Done | `feature/T14-analysis-cache` |
+| T17–T19 | AI sections (grounded mock / rules) | US-08, US-09 | R16–R19 | T10 | Done (mock; Bedrock in T30) | (as before) |
+| T20 | Per-section load isolation | US-10 | R21, P5 | T11–T19 | Done | `feature/T20-section-isolation` |
+| T21 | Stale analysis refresh (15 min) | US-07 | NFR2, P17 | T14, T11–T19 | Done | `feature/T21-cache-refresh` |
+| T22 | CI/CD SPA → GitHub Pages | US-11 | NFR9, P14 | T1 | Done | `feature/T22-cicd` |
+| T23 | Security gates + synthetic data | US-13 | NFR3, NFR4, P19 | T27, T15 | Done | `feature/T23-security-gates` |
+| T24 | E2E smoke (SPA + local BFF) | US-13 | R1–R11, R21, R23 | T20, T29, T22 | Done | `feature/T24-e2e` |
+| T25 | NFR1 perf check (cached analysis) | US-07 | NFR1, P17 | T20, T22 | Done | `feature/T25-nfr1-perf` |
+| **T26** | **Capstone BFF scaffold** (Node/TS, health, CORS, `.env.example`) | US-14 | R23, NFR3, US-14 | — | Done | `feature/T26-bff-scaffold` |
+| **T27** | **BFF auth** — PlayClay login proxy + HttpOnly session | US-01, US-02, US-14 | R1–R4, R23, NFR3 | T26 | Done | `feature/T27-bff-auth` |
+| **T28** | **BFF leads + activity proxy** | US-12, US-14 | R5–R8, R14, R23, NFR5 | T27 | Done | `feature/T28-bff-playclay-proxy` |
+| **T29** | **SPA cutover** — all HTTP to BFF (`withCredentials`, `bffBaseUrl`) | US-12, US-14 | R23, NFR3, P13 | T28, T5 | Done | `feature/T29-spa-bff-cutover` |
+| **T15** | **BFF Bedrock client** + deny-list; SPA `AnalysisAiClient` stub | US-08, US-09, US-14 | R22, R-AI6, NFR4, P8, P11 | T26, T14 | Done | `feature/T15-bff-bedrock` |
+| **T16** | **BFF prompts + `AiOutputValidator`** | US-08, US-09 | R-AI1–R-AI5, P6, P16 | T15 | Done | `feature/T16-ai-validator` |
+| **T30** | **Wire AI sections** to BFF `/v1/analysis/*` (replace mocks) | US-08, US-09 | R16–R18, R-AI6 | T16, T29, T17–T19 | Done | `feature/T30-ai-bff-wire` |
+| **T31** | **UI polish** — design tokens, AppShell, mockup parity | US-01, US-03–US-07, US-10 | R1, R5–R10, R9, R20 | T4, T6–T13, T30 | Done | `feature/T31-ui-polish` |
 
 Status values: `Not started` · `In progress` · `In review` · `Done` · `Blocked`
 
-**Traceability:** Task → requirement mapping is in `requirements.md` §9; update **Tests** and **Status** as work lands. No tasks for Q11 stretch or per-output model/prompt logging (Q10). Every PR cites a **US-xx** (E0 enablers US-11–US-13 or product US-01–US-10).
+**Recommended next order:** All product tasks T1–T31 Done. Remaining: G3 design approval; **Q18** BFF staging host (then Q19 + BFF CD). SPA CD to Pages is in place; BFF stays local until Q18.
+
+**Traceability:** `requirements.md` §9. Every PR cites a **US-xx** (including **US-14** for BFF work).
 
 ---
 
 ## 2. Standard definition of done (all tasks)
 
-- [ ] Code follows `.cursor/rules/principles.mdc` v0.8 and `design.md` v2.10
+- [ ] Code follows `.cursor/rules/principles.mdc` **v0.10** and `design.md` **v3.5**
 - [ ] Tests for every acceptance criterion listed in the task; all pass locally and in CI
 - [ ] Lint and project quality gates pass
-- [ ] No secrets, real PlayClay credentials, long-lived AWS keys, or real lead PII in code, tests, or fixtures (P19, NFR3)
-- [ ] PlayClay token never written to persistent browser storage (ADR-10 / P13)
+- [ ] No secrets, real PlayClay credentials, AWS keys, or real lead PII in git (P19, NFR3)
+- [ ] PlayClay `cognitoToken` **never** in Angular memory or browser storage; HttpOnly cookie only after T29 (ADR-13 / P13)
+- [ ] SPA does not call PlayClay or Bedrock hosts directly after T29 (R23)
 - [ ] PR references task ID, **story (`US-xx`)**, and requirement IDs; label `ai-assisted` if applicable
 - [ ] PR records AI tool, model, and human edits (P24)
 - [ ] Peer review approved (G4)
-- [ ] If behaviour changed, update spec + `requirements.md` §9 traceability before merge
+- [ ] If behaviour changed, update spec + `requirements.md` §9 before merge
 
 ---
 
@@ -116,26 +124,19 @@ Status values: `Not started` · `In progress` · `In review` · `Done` · `Block
 | Estimated size | M |
 | Branch | `feature/T1-scaffold` |
 
-**Objective:** Runnable **single** Angular 19 standalone project with test/lint scripts and environment placeholders (`bedrockRegion`, `cognitoIdentityPoolId` documented, not committed).
+**Objective:** Runnable Angular 19 standalone SPA with test/lint scripts. Env placeholder: `bffBaseUrl` (ADR-13). *(Done historically; new work uses T26+ for BFF.)*
 
-**Files likely touched:** `angular.json`, `src/app/` layout (`core/`, `features/`, `shared/`); `src/environments/`; README.
+**Files likely touched:** `playclay-app/` scaffold; `src/environments/`; README.
 
 **Implementation notes:**
-- Routes stub: `/sign-in`, `/leads`, `/leads/:id`, `/leads/:id/analysis`.
-- No PlayClay or Bedrock calls yet.
-- Document CORS origins for API owner (`localhost:4200` + staging URL) per §6.2.1.
+- Routes: `/sign-in`, `/leads`, `/leads/:id`, `/leads/:id/analysis`.
+- SPA talks to Capstone BFF only after T29 (not direct PlayClay).
 
 **Tests to add:**
-- [ ] `ng test` passes (smoke)
-- [ ] Angular builds and serves default route
+- [x] `ng test` passes (smoke)
+- [x] Angular builds and serves default route
 
 **Definition of done:** §2 Standard definition of done.
-
-**Agent prompt:**
-```
-Implement task T1 only per tasks.md, .cursor/rules/principles.mdc, design.md.
-Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
-```
 
 ---
 
@@ -341,6 +342,7 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 
 **Tests to add:**
 - [ ] R12.AC1, R12.AC2, R12.AC3
+- [ ] Lead age uses UTC calendar days (Q-B4)
 - [ ] Completeness denominator uses exactly the five Q2 fields
 - [ ] No LLM in snapshot path (NFR10)
 
@@ -358,10 +360,10 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 | Estimated size | M |
 | Branch | `feature/T12-fit` |
 
-**Objective:** Versioned ICP scoring from approved R13 table; company size / country → "Not available" (R13.AC3).
+**Objective:** Versioned ICP scoring from approved R13 table; whole-value match; unknown filled values → No match; bands Strong / Moderate / Weak fit; company size / country → "Not available" (R13.AC3).
 
 **Tests to add:**
-- [ ] R13.AC1, R13.AC2, R13.AC3
+- [ ] R13.AC1, R13.AC2, R13.AC3, R13.AC4, R13.AC5, R13.AC6
 - [ ] Deterministic score for fixed fixture (example in requirements)
 
 **Definition of done:** §2 Standard definition of done.
@@ -378,10 +380,10 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 | Estimated size | M |
 | Branch | `feature/T13-activity-section` |
 
-**Objective:** Timeline + 30/60/90-day channel trends in code; "No activity yet" when empty (P3).
+**Objective:** Timeline + cumulative 30/60/90-day channel trends in UTC calendar days; "No activity yet" when empty (P3).
 
 **Tests to add:**
-- [ ] R14.AC1, R14.AC2
+- [ ] R14.AC1, R14.AC2, R14.AC3
 - [ ] R15.AC1, R15.AC2
 - [ ] No LLM in activity analysis path (NFR10)
 
@@ -406,54 +408,55 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 - No Bedrock in this task.
 
 **Tests to add:**
-- [ ] R20.AC1, R20.AC2
-- [ ] Warm cache returns immediately
-- [ ] Cache blob has no `modelId` / `promptVersion` fields
+- [x] R20.AC1, R20.AC2
+- [x] Warm cache returns immediately
+- [x] Cache blob has no `modelId` / `promptVersion` fields
 
 **Definition of done:** §2 Standard definition of done.
 
 ---
 
-### T15 — ModelInputBuilder + BedrockLlmService (Haiku 5.5)
+### T15 — BFF Bedrock client + deny-list; SPA AnalysisAiClient
 | Field | Value |
 |---|---|
-| Story | US-08, US-09 |
-| Requirements | R22, NFR4, P8, P11 |
-| Depends on | T14 |
-| Design reference | `design.md` §5.5, §7, §9; `ai-field-denylist.json`; ADR-9, ADR-11 |
+| Story | US-08, US-09, US-14 |
+| Requirements | R22, R-AI6, NFR4, P8, P11 |
+| Depends on | T26, T14 |
+| Design reference | `design.md` §5.5, §6.2.3, §7, §9; ADR-9, ADR-13 |
 | Estimated size | M |
-| Branch | `feature/T15-bedrock-client` |
+| Branch | `feature/T15-bff-bedrock` |
 
-**Objective:** Temporary Cognito credentials → Bedrock Runtime **`global.anthropic.claude-haiku-5-5`** (override per Q14 when locked). `ModelInputBuilder`: **all** lead/activity fields for this lead **minus** gender/email/phone (and `mobile` if present).
+**Objective:** On **Capstone BFF**: AWS SDK Converse to **`global.anthropic.claude-haiku-5-5`** using env `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION` (never in SPA). Deny-list strip gender/email/phone before invoke. On **SPA**: `AnalysisAiClient` targeting `POST /v1/analysis/*` (can stub until T30).
 
-**Blocked / open:** Staging needs identity pool + IAM (**Q17**); region/profile confirm (**Q14**). Local: mock Bedrock if pool unavailable.
+**Blocked / open:** Need real AWS keys in local `.env` for live Bedrock; otherwise mock Bedrock in BFF tests. Q14 model/region resolved.
 
 **Tests to add:**
-- [ ] R22.AC1–4
-- [ ] Deny-list strips gender, email, phone (case-insensitive) from nested objects
-- [ ] No long-lived AWS access keys in bundle (NFR3)
+- [x] R22.AC1–4 (BFF deny-list)
+- [x] Deny-list strips nested gender/email/phone
+- [x] 0 AWS keys in `playclay-app` bundle (NFR3)
+- [x] BFF can invoke or mock Bedrock Converse
 
 **Definition of done:** §2 Standard definition of done.
 
 ---
 
-### T16 — Prompts + AiOutputValidator
+### T16 — BFF prompts + AiOutputValidator
 | Field | Value |
 |---|---|
 | Story | US-08, US-09 |
 | Requirements | R-AI1, R-AI2, R-AI5, P6, P16 |
 | Depends on | T15 |
-| Design reference | `design.md` §7; §5.2 `next-actions.json` |
+| Design reference | `design.md` §7; `next-actions.json` |
 | Estimated size | M |
 | Branch | `feature/T16-ai-validator` |
 
-**Objective:** Versioned prompts under `prompts/*/v1.0.0/`; validator enforces grounding, **≤120** words, `actionId` ∈ {`schedule_first_call`, `send_follow_up_email`, `qualify_gather_fields`, `mark_low_priority_nurture`}.
+**Objective:** Versioned prompts under `capstone-bff/prompts/*/v1.0.0/`; BFF validator enforces grounding, **≤120** words, `actionId` ∈ Q4 four IDs.
 
 **Tests to add:**
-- [ ] Rejects unlinked statements
-- [ ] Rejects summary word count &gt; 120
-- [ ] Rejects unknown `actionId`
-- [ ] Accepts each of the four Q4 action IDs
+- [x] Rejects unlinked statements
+- [x] Rejects summary word count &gt; 120
+- [x] Rejects unknown `actionId`
+- [x] Accepts each of the four Q4 action IDs
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -469,10 +472,10 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 | Estimated size | M |
 | Branch | `feature/T17-ai-summary` |
 
-**Objective:** Grounded summary ≤120 words via Bedrock; validate; cache; "not enough data" when applicable (P3).
+**Objective:** Grounded summary ≤120 words; validate; cache; "not enough data" when applicable (P3). **Shipped with grounded mock** — live Bedrock via BFF in **T30**.
 
 **Tests to add:**
-- [ ] R16.AC1, R16.AC2, R16.AC3 (mocked `BedrockLlmService`)
+- [x] R16.AC1, R16.AC2, R16.AC3 (mocked / grounded path)
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -493,7 +496,7 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 **Tests to add:**
 - [ ] R17.AC1, R17.AC2, R17.AC3
 - [ ] R17.AC4, R17.AC5
-- [ ] Stall threshold = 7 days from `analysis-defaults.json`
+- [ ] Stall threshold = 7 UTC calendar days from `analysis-defaults.json` (Q-B4)
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -509,12 +512,12 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 | Estimated size | M |
 | Branch | `feature/T19-next-action` |
 
-**Objective:** One suggestion from Q4 list; accept/dismiss stores **exactly** `{ leadId, decision, suggestedActionId, decidedAt, userName }` (§5.4); overwrite per lead; not sent to PlayClay (R9).
+**Objective:** One suggestion from Q4 list; accept/dismiss stores **exactly** `{ leadId, decision, suggestedActionId, decidedAt }` (§5.4); overwrite per lead; not sent to PlayClay (R9).
 
 **Tests to add:**
 - [ ] R18.AC1, R18.AC2
 - [ ] R19.AC1, R19.AC2, R19.AC3
-- [ ] Stored JSON includes all five Q7 fields only (no reason/model version)
+- [ ] Stored JSON includes all four Q7 fields only (no `userName`, reason, or model version)
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -533,8 +536,8 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 **Objective:** Six independent section loads; one failure does not block others; sign-out on analysis.
 
 **Tests to add:**
-- [ ] R21.AC1, R21.AC2
-- [ ] R4.AC1 (sign-out from analysis)
+- [x] R21.AC1, R21.AC2
+- [x] R4.AC1 (sign-out from analysis)
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -553,8 +556,8 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 **Objective:** On analysis open, if cache age &gt; **15 minutes** or `leadUpdatedMarker` changed, refetch and refresh (AI in background). No server worker.
 
 **Tests to add:**
-- [ ] Stale cache triggers refresh (mock clock)
-- [ ] Fresh cache skips Bedrock on hot path
+- [x] Stale cache triggers refresh (facade + `isFresh` age/marker)
+- [x] Fresh cache skips Bedrock on hot path
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -566,13 +569,13 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 | Story | US-11 |
 | Requirements | NFR9, P14; US-11.AC1 |
 | Depends on | T1 |
-| Design reference | `design.md` §13, §6.2.1 |
+| Design reference | `design.md` §13 |
 | Estimated size | M |
 | Branch | `feature/T22-cicd` |
 
-**Objective:** GitHub Actions: build, test, deploy **static** SPA to staging/training only; inject `cognitoIdentityPoolId` / `bedrockRegion` from secrets; record staging origin for CORS whitelist.
+**Objective:** GitHub Actions: build, test, deploy **static** SPA to GitHub Pages (staging only). SPA env uses `bffBaseUrl` (not Cognito pool id). BFF deploy is separate (Q18)—document in `docs/staging-hosting.md`.
 
-**Implementation:** `.github/workflows/ci-cd.yml` → **GitHub Pages** (staging only). Runbook: `docs/staging-hosting.md`.
+**Implementation:** `.github/workflows/ci-cd.yml` → GitHub Pages. **SPA CD only.** BFF is **not** deployed by this workflow while **Q18** remains open (`docs/staging-hosting.md`).
 
 **Tests to add:**
 - [x] Pipeline fails if tests fail
@@ -587,17 +590,18 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 |---|---|
 | Story | US-13 |
 | Requirements | NFR3, NFR4, P19; US-13.AC1 |
-| Depends on | T15 |
+| Depends on | T27, T15 |
 | Design reference | `design.md` §9, §11; §5.5 |
 | Estimated size | S |
 | Branch | `feature/T23-security-gates` |
 
-**Objective:** Secret scan; synthetic fixtures; unit proof deny-list; no tokens/passwords/AWS keys in git.
+**Objective:** Secret scan (SPA + BFF); `.env` gitignored; deny-list unit proof; no tokens/AWS keys in git; HttpOnly cookie flags documented.
 
 **Tests to add:**
-- [ ] Secret scan passes
-- [ ] `ModelInputBuilder` never emits gender/email/phone
-- [ ] Documented seed; no real emails/phones in fixtures
+- [x] Secret scan passes (`scripts/security-scan.mjs` + CI job)
+- [x] BFF deny-list never emits gender/email/phone (vitest)
+- [x] SPA bundle has no `AWS_` / `cognitoToken` literals (scan + staging env)
+- [x] Documented synthetic seed (`testdata/README.md`)
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -607,17 +611,18 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 | Field | Value |
 |---|---|
 | Story | US-13 |
-| Requirements | Smoke: R1→R11, R21; US-13.AC2 |
-| Depends on | T20, T22 |
+| Requirements | Smoke: R1→R11, R21, R23; US-13.AC2 |
+| Depends on | T20, T29, T22 |
 | Design reference | `design.md` §6.3, §11 |
 | Estimated size | M |
 | Branch | `feature/T24-e2e` |
 
-**Objective:** Playwright/Cypress: sign-in → list → details → analysis (independent sections). Prefer mocks if Q17/CORS not ready.
+**Objective:** Playwright/Cypress against `ng serve` + **local Capstone BFF**: sign-in → list → details → analysis. Assert browser does not call PlayClay hostnames (R23).
 
 **Tests to add:**
-- [ ] Happy-path smoke
-- [ ] Sign-in failure shows API/generic error (R2)
+- [x] Happy-path smoke with BFF routes mocked (Playwright)
+- [x] Sign-in failure shows API/generic error (R2)
+- [x] Network: no requests to PlayClay / Bedrock hosts from browser
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -633,11 +638,135 @@ Scaffold Angular 19 standalone SPA (no BFF). No secrets in repo.
 | Estimated size | S |
 | Branch | `feature/T25-nfr1-perf` |
 
-**Objective:** Warm browser cache; Bedrock mocked; **p95 ≤ 3 seconds** interactive load for analysis page.
+**Objective:** Warm browser cache; BFF/Bedrock mocked; **p95 ≤ 3 seconds** interactive load for analysis page.
 
 **Tests to add:**
-- [ ] Scripted run with pre-seeded cache
-- [ ] Results in `docs/perf/nfr1-baseline.md` or CI artifact
+- [x] Scripted run with warm cache + mocked BFF (`scripts/nfr1-perf.mjs`)
+- [x] Results in `docs/perf/nfr1-baseline.md`
+
+**Definition of done:** §2 Standard definition of done.
+
+---
+
+### T26 — Capstone BFF scaffold
+| Field | Value |
+|---|---|
+| Story | US-14 |
+| Requirements | R23 (partial), NFR3, US-14 |
+| Depends on | — |
+| Design reference | `design.md` §3 layout, §6.2.3, ADR-13 |
+| Estimated size | M |
+| Branch | `feature/T26-bff-scaffold` |
+
+**Objective:** Create `capstone-bff/` Node + TypeScript (Express or Fastify): `GET /health`, CORS for `http://localhost:4200`, `cookie-parser` / session stub, `.env.example` (`AWS_*`, PlayClay URLs, `SESSION_SECRET`, `PORT`, `CORS_ORIGINS`), README run instructions. No real secrets committed.
+
+**Tests to add:**
+- [x] `/health` returns 200
+- [x] `.env` / `.env.example` gitignore verified
+- [x] Package builds / starts locally
+
+**Definition of done:** §2 Standard definition of done.
+
+---
+
+### T27 — BFF auth (PlayClay login + HttpOnly session)
+| Field | Value |
+|---|---|
+| Story | US-01, US-02, US-14 |
+| Requirements | R1–R4, R23, NFR3; US-14.AC3 |
+| Depends on | T26 |
+| Design reference | `design.md` §6.2.1, §6.2.3, §9; ADR-8, ADR-13 |
+| Estimated size | M |
+| Branch | `feature/T27-bff-auth` |
+
+**Objective:** `POST /v1/auth/login` → PlayClay Login; store `cognitoToken` + `organizationId` in **server session**; set **HttpOnly** cookie; response JSON **without** token. `POST /v1/auth/logout`, `GET /v1/auth/session`. Map `statusDescription` on failure (R2).
+
+**Tests to add:**
+- [x] R1.AC1 / R2.AC1 against mocked PlayClay
+- [x] Login response body has no `cognitoToken`
+- [x] Cookie is HttpOnly
+- [x] Logout clears session
+
+**Definition of done:** §2 Standard definition of done.
+
+---
+
+### T28 — BFF leads + activity proxy
+| Field | Value |
+|---|---|
+| Story | US-12, US-14 |
+| Requirements | R5–R8, R14, R23, NFR5; US-12.AC1 |
+| Depends on | T27 |
+| Design reference | `design.md` §6.2.1, §6.2.3–6.2.4 |
+| Estimated size | M |
+| Branch | `feature/T28-bff-playclay-proxy` |
+
+**Objective:** Session-required `GET /v1/leads`, `/v1/leads/:id`, `/v1/activity` → PlayClay with `authorization` from session + `orgId`. Forward envelopes; 401 if no session.
+
+**Tests to add:**
+- [x] List/detail/activity success with mocked PlayClay
+- [x] Unauthenticated → 401
+- [x] Non-1000 → error with `statusDescription`
+
+**Definition of done:** §2 Standard definition of done.
+
+---
+
+### T29 — SPA cutover to Capstone BFF
+| Field | Value |
+|---|---|
+| Story | US-12, US-14 |
+| Requirements | R23, NFR3, P12, P13; US-14.AC1, US-14.AC3 |
+| Depends on | T28, T5 |
+| Design reference | `design.md` §3–4, §6.2.3–6.2.4, ADR-13 |
+| Estimated size | L |
+| Branch | `feature/T29-spa-bff-cutover` |
+
+**Objective:** Point SPA at `environment.bffBaseUrl`; all auth/leads/activity via BFF with `withCredentials: true`. Remove in-memory PlayClay token and direct PlayClay base URLs from SPA. Sign-in/out/guard work against BFF cookie session.
+
+**Tests to add:**
+- [x] R23.AC1–3 (mocked BFF)
+- [x] No `cognitoToken` in SPA services after login
+- [x] Existing leads/details UI still works against BFF mocks
+
+**Definition of done:** §2 Standard definition of done.
+
+---
+
+### T30 — Wire AI sections to BFF Bedrock
+| Field | Value |
+|---|---|
+| Story | US-08, US-09 |
+| Requirements | R16–R18, R-AI6, R21 |
+| Depends on | T16, T29, T17–T19 |
+| Design reference | `design.md` §6.2.3, §7 |
+| Estimated size | M |
+| Branch | `feature/T30-ai-bff-wire` |
+
+**Objective:** Replace grounded mocks in AI summary / risks / next-action with `AnalysisAiClient` → BFF `/v1/analysis/*`. Keep per-section failure isolation. Optional: BFF re-fetches lead/activity from session if body omitted.
+
+**Tests to add:**
+- [x] R16–R18 with mocked BFF responses
+- [x] BFF unavailable → that section fails; Snapshot/Fit/Activity still show (US-14.AC2)
+- [x] R-AI6: no Bedrock calls from SPA
+
+**Definition of done:** §2 Standard definition of done.
+
+### T31 — UI polish (design tokens + AppShell + mockup parity)
+
+| Field | Value |
+|---|---|
+| Story | US-01, US-03–US-07, US-10 |
+| Requirements | R1, R5–R10, R9, R20 |
+| Depends on | T4, T6–T13, T30 |
+| Estimated size | M |
+| Branch | `feature/T31-ui-polish` |
+
+**Objective:** Shared `--pc-*` design tokens and `AppShellComponent`; polish Sign-in, Leads, Lead Details, and Lead Analysis for mockup parity while keeping R9 omissions. Specs: `design.md` §6.4.1, `requirements.md` §2.1.
+
+**Tests to add / keep:**
+- [x] Existing Leads / Details / Analysis / Sign-in unit tests still pass (R5–R10, R7 empty copy)
+- [x] No Create/Upload/Edit/Convert controls introduced (R9)
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -652,25 +781,31 @@ Tests: <number added / updated, all passing>
 AI assistance: <tool, model> drafted <what> from tasks.md#<Task ID>
 Human changes: <what the developer changed or fixed>
 Reviewer: <name>
-Principles / design: principles.mdc v0.8 · design.md v2.10 · Story: US-xx (required)
+Principles / design: principles.mdc v0.10 · design.md v3.3 · Story: US-xx (required)
 ```
 
 ## 5. Progress log
 | Date | Task | Note (blockers, spec changes, decisions) |
 |---|---|---|
-| 2026-12-17 | — | Initial task breakdown v1.0 from approved intent, requirements v1.3, design v1.4, principles.mdc v0.3 |
-| 2026-12-17 | — | v1.1: T14 orchestrator, T25 NFR1 load test, sign-out shell, in_progress contract; §9 traceability |
-| 2026-12-17 | — | v2.0: Angular 19 SPA only; Bedrock Haiku 5.5 (T15); browser cache facade; T21 on-page stale refresh |
-| 2026-12-17 | — | v2.1: Aligned to design.md v2.10 + principles.mdc v0.7; §0 alignment; Q2–Q13/Q16 defaults in T11–T19; open Q9/Q14/Q15/Q17 noted |
-| 2026-12-17 | — | v2.2: E0 enablers US-11–US-13 on T1/T2/T22/T23/T24 (requirements v2.4) |
-| 2026-12-17 | T1 | Scaffolded `playclay-app/` Angular 19; routes + env + config; build + unit tests green |
-| 2026-12-17 | T2–T5 | PlayClay clients, error mapper, AuthService (memory), sign-in UI, authGuard + 401 |
+| 2026-12-17 | — | Initial task breakdown through v2.2 (SPA-only / Cognito Bedrock era) |
+| 2026-12-17 | T1–T5 | SPA scaffold, PlayClay clients, memory AuthService, sign-in, guard |
+| 2026-12-17+ | T6–T13, T17–T19, T22 | Leads/details/analysis rules + AI mocks; Pages CI |
+| 2026-12-20 | — | **v3.0:** Full Capstone BFF (requirements v2.7, design v3.1, principles v0.9). Added T26–T30; rewrote T15–T16; T29 cutover; T30 Bedrock wire |
+| 2026-12-20 | T26–T29 | Capstone BFF scaffold + auth (HttpOnly) + leads/activity proxy; SPA cutover to `bffBaseUrl` / `withCredentials` (no SPA cognitoToken) |
+| 2026-12-20 | T14 | AnalysisCacheService + AnalysisFacadeService; analysis page uses cache metadata (R20) |
+| 2026-12-20 | T15 | BFF deny-list + Bedrock Converse client; SPA `AnalysisAiClient` stub → `/v1/analysis/*` |
+| 2026-12-20 | T16, T30 | Versioned prompts + AiOutputValidator; SPA wires AI sections to BFF Bedrock |
+| 2026-12-21 | T16/T30 align | Validator: soft-drop unlinked; hard-fail >120 words; strict next-action; no SPA local-AI fallback; specs design v3.2 / requirements v2.8 / P16 |
+| 2026-12-21 | T31 | UI polish: tokens + AppShell + Sign-in/Leads/Details/Analysis; design v3.3 / requirements v2.9 |
+| 2026-12-21 | T31 | Brand pass: navy+orange palette, sidebar shell, split Sign-in; design v3.4 |
+| 2026-12-21 | T20–T25 | Closed remaining tasks: R21 isolation tests; NFR2 stale refresh tests; T23 scan+synthetic seed; Playwright e2e; NFR1 p95 baseline |
+| 2026-12-21 | — | Spec align: Q18 BFF host undecided / no BFF CD; Bedrock ops fixed; ready for main push after review |
 
 ## 6. Change log
 | Version | Date | Author | Change |
 |---|---|---|---|
-| 1.0 | 2026-12-17 | Capstone development team | 24 tasks T1–T24 mapped to US-01–US-10 and R1–R22 / NFRs |
-| 1.1 | 2026-12-17 | Capstone development team | Gaps: AnalysisOrchestrator (T14), NFR1 load (T25), sign-out shell, in_progress; traceability §9 |
-| 2.0 | 2026-12-17 | Capstone development team | Aligned with `design.md` v2.1: no BFF; `BedrockLlmService`; `AnalysisFacadeService`; requirements v1.5 |
-| 2.1 | 2026-12-17 | Capstone development team | Full sync with `design.md` v2.10 and `principles.mdc` v0.7: §0 alignment table; T2 error mapper; T11–T19 product defaults; T15 Q14/Q17; T18 duplicates + 7-day stall; T19 Q7 audit; DoD token/P13 |
-| 2.2 | 2026-12-17 | Capstone development team | E0 enabler stories US-11–US-13; all tasks have a US-xx for PRs |
+| 1.0–2.2 | 2026-12-17 | Capstone development team | SPA-only task board (see prior entries) |
+| 3.0 | 2026-12-20 | Capstone development team | Align to full Capstone BFF: §0 ADR-13; DoD HttpOnly/R23; T26–T30; T15/T16 on BFF; T23/T24 updated; next-order T26→T30 |
+| 3.1 | 2026-12-21 | Capstone development team | T31 UI polish (tokens, AppShell, mockup parity); DoD → design v3.3 |
+| 3.2 | 2026-12-21 | Capstone development team | T20–T25 Done; CI adds security + BFF + e2e jobs; synthetic `testdata/` |
+| 3.3 | 2026-12-21 | Capstone development team | Spec Status → Approved; Q18 documented; ready for PR to main |

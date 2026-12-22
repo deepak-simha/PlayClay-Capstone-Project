@@ -7,6 +7,7 @@ import { ActivityApiService } from './activity-api.service';
 describe('ActivityApiService', () => {
   let service: ActivityApiService;
   let httpMock: HttpTestingController;
+  const base = environment.bffBaseUrl.replace(/\/$/, '');
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -18,17 +19,16 @@ describe('ActivityApiService', () => {
 
   afterEach(() => httpMock.verify());
 
-  it('maps Postman-shaped activity records', () => {
+  it('maps Postman-shaped activity records via BFF', () => {
     let result: { activities: unknown[]; total: number } | undefined;
-    service.list('org-1', 'lead-1', 'tok').subscribe((r) => (result = r));
+    service.list('lead-1').subscribe((r) => (result = r));
 
     const req = httpMock.expectOne(
       (r) =>
-        r.url === environment.playclayActivityUrl &&
-        r.params.get('orgId') === 'org-1' &&
-        r.params.get('leadId') === 'lead-1',
+        r.url === `${base}/v1/activity` &&
+        r.params.get('leadId') === 'lead-1' &&
+        r.withCredentials === true,
     );
-    expect(req.request.headers.get('authorization')).toBe('tok');
     req.flush({
       statusCode: 1000,
       statusDescription: 'Success',
@@ -48,5 +48,40 @@ describe('ActivityApiService', () => {
     expect(result?.activities[0]).toEqual(
       jasmine.objectContaining({ _id: 'a1', activity_type: 'Call', lead_id: 'lead-1' }),
     );
+  });
+
+  it('pages until every activity is loaded (DEF-015)', () => {
+    let result: { activities: Array<{ _id?: string }>; total: number } | undefined;
+    service.listAll('lead-1', 2).subscribe((r) => (result = r));
+
+    const first = httpMock.expectOne(
+      (r) =>
+        r.url === `${base}/v1/activity` &&
+        r.params.get('offset') === '0' &&
+        r.params.get('limit') === '2',
+    );
+    first.flush({
+      statusCode: 1000,
+      total: 3,
+      records: [
+        { _id: 'a1', activity_type: 'Call' },
+        { _id: 'a2', activity_type: 'Email' },
+      ],
+    });
+
+    const second = httpMock.expectOne(
+      (r) =>
+        r.url === `${base}/v1/activity` &&
+        r.params.get('offset') === '2' &&
+        r.params.get('limit') === '2',
+    );
+    second.flush({
+      statusCode: 1000,
+      total: 3,
+      records: [{ _id: 'a3', activity_type: 'Note' }],
+    });
+
+    expect(result?.total).toBe(3);
+    expect(result?.activities.map((a) => a._id)).toEqual(['a1', 'a2', 'a3']);
   });
 });

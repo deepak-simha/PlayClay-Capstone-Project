@@ -1,0 +1,25 @@
+{
+  "version": "1.1",
+  "deniedKeys": [
+    "gender",
+    "email",
+    "phone",
+    "mobile",
+    "mobile_phone",
+    "second_email",
+    "email2",
+    "second_phone",
+    "phone2",
+    "userEmail",
+    "owner_phoneNumber"
+  ],
+  "deniedKeyPatterns": [
+    "(?i)^gender$",
+    "(?i)^email$",
+    "(?i)^phone$",
+    "(?i)^mobile$",
+    "(?i)email",
+    "(?i)phone",
+    "(?i)mobile"
+  ]
+}

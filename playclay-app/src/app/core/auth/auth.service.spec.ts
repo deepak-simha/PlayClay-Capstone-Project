@@ -8,18 +8,17 @@ describe('AuthService', () => {
   let api: jasmine.SpyObj<PlayClayAuthApiService>;
 
   beforeEach(() => {
-    api = jasmine.createSpyObj('PlayClayAuthApiService', ['login']);
+    api = jasmine.createSpyObj('PlayClayAuthApiService', ['login', 'logout', 'session']);
     TestBed.configureTestingModule({
       providers: [{ provide: PlayClayAuthApiService, useValue: api }],
     });
     service = TestBed.inject(AuthService);
   });
 
-  it('stores session in memory and not localStorage', () => {
+  it('stores profile in memory without a token and not in localStorage', () => {
     localStorage.clear();
     api.login.and.returnValue(
       of({
-        cognitoToken: 'tok',
         organizationId: 'org',
         userName: 'rep',
       }),
@@ -28,18 +27,28 @@ describe('AuthService', () => {
     service.login('rep', 'secret').subscribe();
 
     expect(service.isSignedIn()).toBeTrue();
-    expect(service.getToken()).toBe('tok');
+    expect(service.getOrganizationId()).toBe('org');
+    expect(service.getUserName()).toBe('rep');
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
 
-  it('logout clears session', () => {
-    api.login.and.returnValue(
-      of({ cognitoToken: 'tok', organizationId: 'org', userName: 'rep' }),
-    );
+  it('logout clears session and calls BFF', () => {
+    api.login.and.returnValue(of({ organizationId: 'org', userName: 'rep' }));
+    api.logout.and.returnValue(of(undefined));
     service.login('rep', 'secret').subscribe();
     service.logout();
     expect(service.isSignedIn()).toBeFalse();
-    expect(service.getToken()).toBeNull();
+    expect(api.logout).toHaveBeenCalled();
+  });
+
+  it('restoreSession hydrates from BFF cookie session', () => {
+    api.session.and.returnValue(
+      of({ authenticated: true, organizationId: 'org-1', userName: 'rep.jane' }),
+    );
+    let ok = false;
+    service.restoreSession().subscribe((v) => (ok = v));
+    expect(ok).toBeTrue();
+    expect(service.getOrganizationId()).toBe('org-1');
   });
 });

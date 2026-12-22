@@ -1,17 +1,16 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, map, of, tap } from 'rxjs';
 import { PlayClayAuthApiService } from '../api/playclay-auth-api.service';
 import { PlayClayLoginRecord } from '../models/login.model';
 
 export interface AuthSession {
-  cognitoToken: string;
   organizationId: string;
   userName: string;
 }
 
 /**
- * In-memory PlayClay session only (ADR-10 / NFR3 / P13).
- * Never write cognitoToken to localStorage / sessionStorage / IndexedDB.
+ * Browser-side session profile only (ADR-13 / NFR3 / P13).
+ * PlayClay cognitoToken lives in the BFF HttpOnly cookie — never in SPA memory or storage.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -23,10 +22,6 @@ export class AuthService {
 
   isSignedIn(): boolean {
     return this.sessionSignal() !== null;
-  }
-
-  getToken(): string | null {
-    return this.sessionSignal()?.cognitoToken ?? null;
   }
 
   getOrganizationId(): string | null {
@@ -41,7 +36,6 @@ export class AuthService {
     return this.authApi.login(userName, password).pipe(
       tap((record) => {
         this.sessionSignal.set({
-          cognitoToken: String(record.cognitoToken),
           organizationId: String(record.organizationId),
           userName: String(record.userName ?? userName),
         });
@@ -49,7 +43,30 @@ export class AuthService {
     );
   }
 
+  /**
+   * Hydrate in-memory profile from the BFF cookie session (page refresh).
+   */
+  restoreSession(): Observable<boolean> {
+    if (this.sessionSignal()) {
+      return of(true);
+    }
+    return this.authApi.session().pipe(
+      tap((s) => {
+        if (s.authenticated && s.organizationId) {
+          this.sessionSignal.set({
+            organizationId: s.organizationId,
+            userName: s.userName ?? '',
+          });
+        }
+      }),
+      map((s) => Boolean(s.authenticated && s.organizationId)),
+      catchError(() => of(false)),
+    );
+  }
+
+  /** Clears local profile and asks BFF to destroy the HttpOnly session. */
   logout(): void {
     this.sessionSignal.set(null);
+    this.authApi.logout().subscribe({ error: () => undefined });
   }
 }

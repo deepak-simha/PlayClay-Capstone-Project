@@ -104,10 +104,7 @@ export class FitService {
   }
 
   private hits(value: string, options: string[]): boolean {
-    const normalized = value.toLowerCase();
-    return options.some((option) => {
-      const opt = option.toLowerCase();
-      return normalized === opt || normalized.includes(opt) || opt.includes(normalized);
-    });
+    const normalized = value.trim().toLowerCase();
+    return options.some((option) => option.trim().toLowerCase() === normalized);
   }
 }

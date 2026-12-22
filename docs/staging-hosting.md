@@ -1,51 +1,21 @@
-# Staging hosting (T22)
+# Staging hosting notes (T22 / Q18)
 
-## Host
-
-| Item | Value |
+| Piece | Status for current main push |
 |---|---|
-| Host | **GitHub Pages** (static SPA) |
-| Scope | **Staging/training only** — not PlayClay production (NFR9, P14) |
-| URL pattern | `https://<owner>.github.io/<repo>/` |
+| **SPA CD** | Yes — GitHub Actions → GitHub Pages (`.github/workflows/ci-cd.yml`) |
+| **BFF CD** | **No** — host not chosen (**Q18** open). BFF is not deployed by the pipeline |
+| Capstone BFF (runtime) | Local only: `http://localhost:3000` with gitignored `.env` (PlayClay + AWS for Bedrock) |
+| SPA local | `http://localhost:4200` → `bffBaseUrl: http://localhost:3000` |
+| SPA Pages build | `environment.staging.ts` substitutes `${BFF_BASE_URL}` when secret exists; **without a hosted BFF, Pages alone cannot complete sign-in / leads / AI** |
 
-Example after first deploy: `https://YOUR_GITHUB_USER.github.io/PlayClay-Capstone-project/`
+## Decision needed (Q18)
 
-## CI/CD
+Tech lead / sponsor must pick where the Capstone BFF runs in staging (e.g. container host, PaaS, campus VM). After that:
 
-Workflow: `.github/workflows/ci-cd.yml`
+1. Deploy BFF with HTTPS and secrets store  
+2. Set GitHub secret `BFF_BASE_URL`  
+3. Resolve **Q19** (`SameSite` / proxy) for Pages → BFF cookies  
 
-| Trigger | Action |
-|---|---|
-| Pull request | Install → unit tests → staging build |
-| Push to `main` / `master` | Same + deploy to GitHub Pages |
-| Manual | `workflow_dispatch` |
+Until Q18 is closed, **demo and verification stay on local SPA + local BFF**. Bedrock is invoked only by that local BFF (AWS keys in `.env`); IAM for Bedrock is considered fixed for the team’s staging account.
 
-Optional GitHub **Actions secrets** (repo → Settings → Secrets):
-
-| Secret | Purpose |
-|---|---|
-| `COGNITO_IDENTITY_POOL_ID` | Temporary Bedrock creds (ADR-11). Leave empty until Q17. |
-| `BEDROCK_REGION` | Defaults to `us-east-1` if unset. |
-
-Do **not** store IAM access keys / secrets for the SPA.
-
-## CORS (Q16)
-
-Tell the PlayClay API owner to allow this origin **exactly** (after you know the repo name):
-
-```text
-https://<owner>.github.io/<repo>
-```
-
-Also keep local: `http://localhost:4200`
-
-## Enable Pages in GitHub
-
-1. Push this project to a GitHub repository  
-2. Repo → **Settings** → **Pages** → Source: **GitHub Actions**  
-3. Merge/push to `main` (or run the workflow manually)  
-4. Open the Pages URL from the workflow summary  
-
-## SPA routing
-
-The workflow copies `index.html` → `404.html` so Angular routes (`/leads`, `/leads/:id/analysis`) work on GitHub Pages.
+See `design.md` §13–§14.

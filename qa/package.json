@@ -1,0 +1,12 @@
+{
+  "name": "playclay-qa-reports",
+  "private": true,
+  "description": "Allure 3 report generation for the PlayClay QA suite (qa/ only)",
+  "scripts": {
+    "report": "allure generate reports/allure-results/intercept reports/allure-results/integration --config allurerc.mjs",
+    "report:mode": "allure generate --config allurerc.mjs"
+  },
+  "devDependencies": {
+    "allure": "3.34.1"
+  }
+}

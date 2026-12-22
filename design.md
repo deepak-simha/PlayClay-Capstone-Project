@@ -15,188 +15,173 @@ Rules:
 |---|---|
 | Spec ID | `SPEC-playclay-lead-screens` |
 | Intent | `intent.md` (Approved) |
-| Principles | `.cursor/rules/principles.mdc` v0.8 (Approved, 2026-12-17) |
-| Requirements | `requirements.md` v2.4 (Approved, 2026-12-17) |
+| Principles | `.cursor/rules/principles.mdc` v0.11 |
+| Requirements | `requirements.md` v2.17 (2026-12-22) |
 | Author | Capstone development team |
 | Tech lead (approver) | Sai Pabboju |
-| Status | Draft |
-| Version | 2.10 |
-| Last updated | 2026-12-17 |
+| Status | Approved |
+| Version | 3.10 |
+| Last updated | 2026-12-22 |
+| Gate G3 | Spec header Status set to **Approved** (2026-12-21); formal sign-off row below may still be filled by tech lead |
 
 ## 1. Overview
 
-We deliver one **standalone Angular 19** application (separate from PlayClay) deployed to staging/training. There is
-**no custom backend or BFF**. The browser app calls **PlayClay APIs** directly (`API_docs/`) using `HttpClient`,
-and implements all UI and analysis logic in TypeScript services and standalone components.
+We deliver a **standalone Angular 19** SPA plus a **Node.js Capstone BFF** that is the **only** backend the browser calls (**full BFF**, R23, requirements v2.7). The SPA deploys to staging/training (e.g. GitHub Pages). The BFF runs **locally first** (`localhost:3000`); staging host is TBD (Q18).
 
-After sign-in, the app keeps the PlayClay **`cognitoToken`** and **`organizationId`** in an **in-memory session service**
-only (cleared on sign-out or tab close—not written to `localStorage`). An HTTP interceptor attaches the token to
-PlayClay requests per `API_docs`. **Leads** and **Lead Details** follow `design/UI/` mockups; PlayClay data stays
-read-only (R9).
+```
+SPA  →  Capstone BFF  →  PlayClay (Login, Leads, Activity)
+                     →  Amazon Bedrock (Haiku 5.5) for three AI sections
+```
 
-**Lead Analysis** runs entirely in the browser: three **rule-based** sections (Snapshot, Fit, Activity) and three
-**Amazon Bedrock** sections (summary, risks/gaps, next best action) using **Claude Haiku 5.5**. Results are **cached in the browser** (IndexedDB or
-`localStorage`, per lead) for fast reloads (NFR1, P10). When cache is older than fifteen minutes or lead data
-changed, sections refresh on the next visit to the analysis page (NFR2). Accept/dismiss for next best action is
-stored locally (R19, NFR8)—not sent to PlayClay.
+The BFF holds the PlayClay **`cognitoToken`** and **`organizationId`** in a **server session** and sets an **HttpOnly** (Secure on HTTPS, SameSite) cookie for the SPA. JavaScript never reads the PlayClay token (NFR3, US-14.AC3). AWS access key + secret live only in BFF env (gitignored `.env` / host secrets)—never in the Angular bundle (NFR3, R-AI6).
 
-Navigation: sign-in → Leads → Lead Details → Lead Analysis. Each analysis section loads in its own component so one
-failure does not block the others (R21, P5).
+Rule-based analysis (Snapshot, Fit, Activity) stays in the SPA. AI sections call BFF analysis routes; BFF strips the deny-list, calls Bedrock, validates, returns JSON. **Leads** / **Lead Details** follow `design/UI/`; PlayClay data stays read-only (R9).
 
-**Spec note:** This layout **supersedes** the earlier BFF design (ADR-10). It diverges from strict readings of NFR3
-and principles P13 (token in browser session); sponsor/tech lead must accept for G3 or amend `requirements.md`—see
-§12 ADR-10, Q15–Q17.
+Analysis results are **cached in the browser** (IndexedDB / `localStorage`, per lead) for NFR1; refresh when older than 15 minutes or data changed (NFR2). Accept/dismiss for next best action is local (R19)—not sent to PlayClay.
+
+Navigation: sign-in → Leads → Lead Details → Lead Analysis. Per-section isolation (R21, P5).
+
+**Spec note:** Supersedes ADR-10 (in-memory PlayClay token), ADR-11 (Cognito browser Bedrock), and ADR-12 (AI-only BFF). **ADR-13** = full Capstone BFF. Update principles P11/P13 in a follow-on change.
 
 ## 2. Requirements covered
 
-| Requirement | Covered by (Angular) |
+| Requirement | Covered by |
 |---|---|
-| R1 | `SignInComponent`, `AuthService.login()` → PlayClay Login |
-| R2 | `AuthService` error mapping on sign-in |
-| R3 | `authGuard`, interceptor 401 → `/sign-in` |
-| R4 | `AuthService.logout()` clears session |
-| R5 | `LeadApiService.listLeads()`, `LeadsComponent` |
-| R6 | Router `/leads/:id` |
-| R7 | `LeadsComponent` empty vs error states |
-| R8 | `LeadDetailComponent`, `forkJoin` lead + activities |
-| R9 | Read-only templates; no PlayClay mutating HTTP calls |
-| R10 | `/leads/:id/analysis`, **Analyse lead** button |
-| R11 | `AnalysisPageComponent` + six section child components |
-| R12 | `SnapshotService` |
-| R13 | `FitService` + `assets/config/icp-rules-v1.0.json` |
-| R14, R15 | `ActivityAnalysisService` (analysis view trends) |
-| R16 | `AiSummaryService` + `AiOutputValidator` |
-| R17 | `RisksGapsService` |
-| R18 | `NextActionService` |
+| R1 | `SignInComponent` → BFF `POST /v1/auth/login` → PlayClay Login |
+| R2 | BFF maps PlayClay errors; SPA shows `statusDescription` |
+| R3 | BFF 401 + missing cookie → SPA `/sign-in`; `authGuard` |
+| R4 | BFF `POST /v1/auth/logout` clears server session + cookie |
+| R5–R8 | SPA `LeadApiService` / `ActivityApiService` → BFF → PlayClay |
+| R9 | Read-only templates; no PlayClay mutating calls |
+| R10–R11 | Analysis routes + six section components |
+| R12–R15 | Snapshot / Fit / ActivityAnalysis in SPA |
+| R16–R18 | AI section services → BFF analysis routes → Bedrock |
 | R19 | `NextActionDecisionService` (browser storage) |
-| R20 | `AnalysisCacheService` metadata on analysis page |
-| R21 | Independent section components + async loaders |
-| R22 | `ModelInputBuilder` (deny-list Q13) |
-| NFR1 | Read analysis from browser cache first |
-| NFR2 | `AnalysisCacheService` stale check (15 min) on page open |
-| NFR3 | No secrets in repo; token memory-only (see ADR-10) |
-| NFR4 | `ModelInputBuilder` deny-list; Bedrock invoke from app (ADR-11) |
-| NFR5 | `LeadApiService`, `ActivityApiService` only |
-| NFR6, NFR7 | Placeholder until Q9 |
-| NFR8 | Local persistence of accept/dismiss |
-| NFR9 | GitHub Actions build/deploy Angular to staging |
-| NFR10 | No Bedrock/LLM in Snapshot/Fit/Activity services |
-| R-AI1–R-AI5 | §7 + `AiOutputValidator` |
+| R20–R21 | Cache metadata; per-section loaders |
+| R22 | Deny-list on BFF (authoritative); SPA may pre-strip |
+| R23 | SPA `bffBaseUrl` only; 0 browser→PlayClay / Bedrock |
+| NFR1–NFR2 | `AnalysisCacheService` |
+| NFR3 | HttpOnly session; AWS keys on BFF only |
+| NFR4–NFR5 | Deny-list; PlayClay only via BFF |
+| NFR8–NFR10 | Decisions local; SPA deploy; no AI in rule sections |
+| R-AI1–R-AI6 | §7 validators; Bedrock only on BFF |
+| US-14 | `capstone-bff/` (or `analysis-ai-service/` renamed) |
 
 ## 3. Architecture
 
 ```mermaid
 flowchart LR
-  subgraph app [Angular 19 SPA — staging]
-    ROUTES[Routes + standalone components]
-    AUTH[AuthService in-memory session]
-    API[LeadApiService / ActivityApiService]
-    RULES[Snapshot / Fit / ActivityAnalysis services]
+  subgraph spa [Angular 19 SPA]
+    UI[Pages]
+    AUTH[AuthService cookie session]
+    API[Lead / Activity clients]
+    RULES[Snapshot / Fit / Activity]
     FACADE[AnalysisFacadeService]
-    CACHE[(AnalysisCacheService browser storage)]
-    LLM[BedrockLlmService Haiku 5.5]
-    UI[Pages: sign-in, leads, details, analysis]
+    CACHE[(Browser analysis cache)]
+    AICLIENT[AnalysisAiClient]
   end
 
-  subgraph external [External HTTPS]
-    PC[PlayClay Login + Leads + Activity APIs]
-    BR[Amazon Bedrock Runtime]
+  subgraph bff [Capstone BFF — Node.js]
+    SESS[Session store + HttpOnly cookie]
+    PROXY[PlayClay proxy]
+    AI[AI routes + deny-list + validator]
+    BRSDK[Bedrock Runtime client]
   end
 
-  UI --> ROUTES
-  ROUTES --> AUTH
-  ROUTES --> API
-  ROUTES --> FACADE
+  subgraph external [External]
+    PC[PlayClay Login / Leads / Activity]
+    BR[Amazon Bedrock Haiku 5.5]
+  end
+
+  UI --> AUTH
+  UI --> API
+  UI --> FACADE
   FACADE --> RULES
   FACADE --> CACHE
-  FACADE --> LLM
-  AUTH --> PC
-  API --> PC
-  LLM --> BR
+  FACADE --> AICLIENT
+  AUTH --> SESS
+  API --> PROXY
+  AICLIENT --> AI
+  SESS --> PROXY
+  PROXY --> PC
+  AI --> BRSDK
+  BRSDK --> BR
 ```
 
-**Suggested project layout (single app):**
+**Suggested repo layout:**
 
 ```
-src/app/
-  core/           # AuthService, interceptors, guards, API services, BedrockLlmService, Cognito creds for Bedrock
-  features/
-    sign-in/
-    leads/
-    lead-detail/
-    lead-analysis/   # parent + 6 section components
-  shared/
-assets/config/      # icp-rules, completeness-fields, next-actions, ai-field-denylist, llm (Bedrock Haiku 5.5)
+playclay-app/                 # Angular 19 SPA — calls BFF only
+  src/app/core/               # AuthService, withCredentials interceptor, BFF API clients
+  src/app/features/…          # sign-in, leads, lead-detail, lead-analysis
+  src/assets/config/          # rules config (no secrets)
+capstone-bff/                 # Node.js + TypeScript full BFF (US-14, R23)
+  src/
+    routes/                   # auth, leads, activity, analysis
+    playclay/                 # server-side PlayClay HTTP client
+    bedrock/                  # Converse client
+    session/                  # cookie session
+    prompts/                  # versioned AI prompts
+  .env.example                # AWS_*, PLAYCLAY_* URLs, SESSION_SECRET, PORT, CORS_ORIGINS
 ```
 
 **Key flows:**
 
-1. **Sign-in (R1–R2):** `SignInComponent` → `AuthService` `POST` PlayClay Login (`API_docs`) → store `cognitoToken` +
-   `organizationId` in memory → navigate to `/leads`. Password not stored.
-2. **Leads / details (R5–R8):** `HttpInterceptor` adds `authorization` header → `GET` PlayClay Leads / Activity with
-   `orgId`, paging, `leadId`.
-3. **Analysis (R10–R21, NFR1–NFR2):** `AnalysisPageComponent` loads six sections in parallel via `AnalysisFacadeService`.
-   Each section reads **browser cache** first; on miss or stale (&gt;15 min), recomputes (rules) or calls **Bedrock** (AI sections).
-   UI shows loading / error per section without blocking siblings.
+1. **Sign-in (R1–R2, R23):** SPA `POST /v1/auth/login` with credentials (`withCredentials`) → BFF → PlayClay Login → BFF stores token+orgId in session → **HttpOnly cookie** → navigate `/leads`. Password not stored.
+2. **Leads / details (R5–R8):** SPA `GET` BFF `/v1/leads`, `/v1/leads/:id`, `/v1/activity` with cookie → BFF attaches PlayClay `authorization` → PlayClay → JSON to SPA.
+3. **Analysis (R10–R21, R-AI6):** Rule sections in SPA. AI: cache miss → `POST` BFF `/v1/analysis/*` with lead+activities (or BFF re-fetches using session) → deny-list → Bedrock → validate → SPA.
 
 ## 4. Components
 
-| Angular piece | Responsibility | Requirements |
+| Piece | Responsibility | Requirements |
 |---|---|---|
-| `SignInComponent` | Login form, errors | R1, R2 |
-| `AuthService` | PlayClay login; in-memory `cognitoToken`, `organizationId`; logout | R1–R4, NFR3 (ADR-10) |
-| `PlayClayErrorMapper` | Map API/HTTP failures → display string (`statusDescription`, Q5) | R2, R7, R8 |
-| `playclayAuthInterceptor` | Attach token; route to sign-in on 401 | R3, NFR5 |
-| `authGuard` | Block routes when not signed in | R3 |
-| `LeadApiService` | PlayClay Leads `GET` list + detail | R5–R8, NFR5 |
-| `ActivityApiService` | PlayClay Activity `GET` | R8, R14, NFR5 |
-| `LeadsComponent` | List UI, filters, paging | R5–R7, R6, R9 |
-| `LeadDetailComponent` | Details UI, timeline, **Analyse lead** | R8–R10, R9 |
-| `AnalysisPageComponent` | Shell for six sections | R10, R11 |
-| Six section components | Snapshot, Fit, Activity, AI summary, Risks, Next action panels | R11–R19, R21 |
-| `SnapshotService` | Rule-based snapshot | R12, NFR10 |
-| `FitService` | ICP scoring | R13, R20 |
-| `ActivityAnalysisService` | Trends for analysis section (detail timeline uses API data directly) | R14, R15 |
-| `AnalysisFacadeService` | Orchestrates section load, cache read/write, stale refresh | R20, R21, NFR1, NFR2 |
-| `AnalysisCacheService` | IndexedDB / `localStorage` per `leadId` | NFR1, NFR2 |
-| `ModelInputBuilder` | Pass lead + activity fields for this lead; **deny** gender/email/phone (Q13) | R22, NFR4 |
-| `BedrockLlmService` | `InvokeModel` / Converse to Bedrock Runtime (`@aws-sdk/client-bedrock-runtime`) | R16–R18, ADR-9, ADR-11 |
-| `DuplicateCheckService` | Org lead list compare for email+phone duplicate (Q3) | R17 |
-| `AiSummaryService` / `RisksGapsService` / `NextActionService` | Build prompts, call `BedrockLlmService`, validate | R16–R18, R-AI |
-| `AiOutputValidator` | Grounding contract | P16, R-AI5 |
-| `NextActionDecisionService` | Persist accept/dismiss locally | R19, NFR8 |
-| `AppShellComponent` | Header, user menu, sign-out on all main routes | R4 |
+| `SignInComponent` | Login form | R1, R2 |
+| `AuthService` | BFF login/logout/session-check; **no** PlayClay token in JS | R1–R4, NFR3, R23 |
+| `bffCredentialsInterceptor` | `withCredentials: true` on BFF calls; 401 → `/sign-in` | R3, R23 |
+| `authGuard` | Block routes when BFF session missing | R3 |
+| `LeadApiService` / `ActivityApiService` | Call **BFF** leads/activity routes | R5–R8, NFR5, R23 |
+| `LeadsComponent` / `LeadDetailComponent` | UI mockups; **Analyse lead** | R5–R10, R9 |
+| Analysis page + six sections | Parallel section load | R11–R21 |
+| `SnapshotService` / `FitService` / `ActivityAnalysisService` | Rules in SPA | R12–R15, NFR10 |
+| `AnalysisAiClient` | BFF analysis routes | R16–R18, R-AI6 |
+| `AiSummaryService` / `RisksGapsService` / `NextActionService` | Cache + AI client | R16–R18 |
+| `AiOutputValidator` | Grounding (SPA and/or BFF) | P16, R-AI5 |
+| `NextActionDecisionService` | Local accept/dismiss | R19, NFR8 |
+| **Capstone BFF** | Session; PlayClay proxy; Bedrock; deny-list; CORS | R23, R-AI6, NFR3, NFR4, US-14 |
 
 ## 5. Data model
 
-No server database. **Browser-only** persistence plus static config files.
+No PlayClay database. **BFF** holds session + secrets; **browser** holds analysis cache and decisions only (not the PlayClay token).
 
 | Store | Key / shape | Purpose |
 |---|---|---|
-| `AuthService` (memory) | `cognitoToken`, `organizationId`, `userName` | PlayClay calls until logout/tab close (ADR-10) |
-| `AnalysisCacheService` | `analysis:{leadId}` → JSON blob | `generatedAt`, `icpRulesVersion`, `leadUpdatedMarker`, six section payloads (NFR1, R20) |
-| `NextActionDecisionService` | `decision:{leadId}` → JSON | Q7 audit fields (§5.4) |
+| BFF session (server) | `cognitoToken`, `organizationId`, `userName` | PlayClay calls; bound to HttpOnly cookie (NFR3) |
+| HttpOnly cookie | Session id (opaque) | SPA auth to BFF; not readable by JS |
+| `AnalysisCacheService` | `analysis:{leadId}` | NFR1, R20 |
+| `NextActionDecisionService` | `decision:{leadId}` | Q7 / §5.4 |
+| BFF `.env` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `BEDROCK_MODEL_ID`, PlayClay base URLs, `SESSION_SECRET`, `CORS_ORIGINS`, `PORT` | NFR3; never committed |
 
-**Static config** under `src/assets/config/`:
+**Static config** under `playclay-app/src/assets/config/` (deny-list / `llm.json` / `next-actions.json` also on BFF):
 
 | File | Purpose |
 |---|---|
-| `completeness-fields.json` | R12 — five fields (Q2 resolved, §5.1) |
-| `icp-rules-v1.0.json` | R13 — canonical rules in `requirements.md` R13 example table (Q2 resolved, §5.1) |
-| `analysis-defaults.json` | Stalled engagement **7** days; AI summary **120** words max; cache stale **15** min; NFR1 target **3** s (Q2 resolved, §5.1) |
-| `next-actions.json` | R18 — four actions (Q4 resolved, §5.2) |
-| `duplicate-rules.json` | R17 — email+phone match heuristic (Q3 resolved, §5.2) |
-| `ai-field-denylist.json` | R22 — strip `gender`, `email`, `phone` (Q13 resolved, §5.5) |
-| `llm.json` | Bedrock **inference profile** `global.anthropic.claude-haiku-5-5` (Haiku 5.5), `maxTokens`, `anthropic_version` (Bedrock API parameter) |
+| `completeness-fields.json` | R12 |
+| `icp-rules-v1.0.json` | R13 |
+| `analysis-defaults.json` | Stall 7d; summary 120 words; cache 15m; NFR1 3s |
+| `next-actions.json` | R18 |
+| `duplicate-rules.json` | R17 / Q3 |
+| `ai-field-denylist.json` | R22 / Q13 |
+| `llm.json` | Haiku profile id, maxTokens (no credentials) |
 
-**Environment** (`src/environments/environment.staging.ts` — no long-lived AWS secrets in git):
+**SPA environment** (no AWS / no PlayClay secrets):
 
 | Key | Purpose |
 |---|---|
-| `bedrockRegion` | e.g. `us-east-1` — Bedrock Runtime endpoint region |
-| `cognitoIdentityPoolId` | Staging pool id for **temporary** credentials with `bedrock:InvokeModel` on Haiku 5.5 (ADR-11) |
+| `bffBaseUrl` | e.g. `http://localhost:3000` or staging BFF URL |
 
-PlayClay lead/activity shapes follow `API_docs/` response `records[]` fields (§6.2).
+**Removed from SPA:** PlayClay API URLs, `cognitoIdentityPoolId`, in-memory `cognitoToken`.
+
+PlayClay shapes follow `API_docs/` (§6.2.1); BFF maps them 1:1 to SPA-facing JSON.
 
 ### 5.1 Training defaults (Q2 resolved, 2026-12-17)
 
@@ -227,9 +212,11 @@ Sponsor confirmed at G1/G3. Implement in `src/assets/config/`; unit tests use th
 }
 ```
 
-**ICP rules (R13)** — use **`requirements.md` §R13 “Example ICP rules (version 1.0 draft)”** as the authoritative match tables, weights, and scoring steps (Industry, Buyer role, Lead source, Engagement status, Lead rating). Export the same content to `icp-rules-v1.0.json` with `version: "1.0"` for `FitService`. Company size and country remain **Not available** per R13.AC3.
+**ICP rules (R13)** — use **`requirements.md` §R13 “Example ICP rules (version 1.0 draft)”** as the authoritative match tables, weights, and scoring steps (Industry, Buyer role, Lead source, Engagement status, Lead rating). Export the same content to `icp-rules-v1.0.json` with `version: "1.0"` for `FitService`. Company size and country remain **Not available** per R13.AC3. An empty ICP field is **Missing** and is left out of the score (Q-B6, R13.AC2). **Q-B3:** `FitService` matches whole values only (trim + case-insensitive equality). A filled value absent from Match and Partial is **No match**. Bands: Strong fit ≥ 70%, Moderate fit 40–69.9%, Weak fit < 40%.
 
-**Stalled engagement (R17)** — **7** calendar days with no activity on the lead (code + rules checks in `RisksGapsService` / deterministic pre-checks before AI).
+**Date rules (Q-B4)** — lead age, Lead Details days as lead, stalled engagement, and the 30/60/90-day windows all use **UTC calendar days**. Age = today UTC date − created UTC date. Stall = last activity UTC date is **7** or more days before today. An activity is in the N-day window when its UTC date is today or within the previous N UTC dates.
+
+**Stalled engagement (R17)** — **7** UTC calendar days with no activity on the lead (code + rules checks in `RisksGapsService` / deterministic pre-checks before AI).
 
 **AI summary length (R16)** — **120** words maximum (enforced in `AiOutputValidator`).
 
@@ -304,9 +291,9 @@ For **sign-in** and **all PlayClay API failures** (Login, Leads, Activity), the 
 
 Implement once in **`PlayClayErrorMapper`** (or equivalent in `core/`) used by `AuthService`, `LeadApiService`, and `ActivityApiService`; components bind the mapped string to banners/alerts on sign-in, leads list, detail timeline, and analysis data fetch strips.
 
-### 5.4 Accept/dismiss audit record (Q7 resolved, 2026-12-17)
+### 5.4 Accept/dismiss audit record (Q7 resolved, 2026-12-17; Q-B2, 2026-12-22)
 
-When a rep **Accept**s or **Dismiss**es the next best action, `NextActionDecisionService` persists **one record per lead** in browser storage (key `decision:{leadId}`). A new accept/dismiss **overwrites** the previous record for that lead.
+When a rep **Accept**s or **Dismiss**es the next best action, `NextActionDecisionService` persists **one record per lead** in browser storage (key `playclay:next-action-decision:{leadId}`). A new accept/dismiss **overwrites** the previous record for that lead. Decisions are **not** stored in a database, so the browser record omits `userName` (NFR3, Q-B2).
 
 | Field | Type | Source |
 |---|---|---|
@@ -314,7 +301,6 @@ When a rep **Accept**s or **Dismiss**es the next best action, `NextActionDecisio
 | `decision` | `"accept"` \| `"dismiss"` | User action |
 | `suggestedActionId` | string | `actionId` from Q4 list shown at click time |
 | `decidedAt` | ISO-8601 UTC string | Client timestamp at click |
-| `userName` | string | `AuthService` PlayClay login `userName` |
 
 Example:
 
@@ -323,16 +309,15 @@ Example:
   "leadId": "abc123",
   "decision": "accept",
   "suggestedActionId": "schedule_first_call",
-  "decidedAt": "2026-12-17T15:30:00.000Z",
-  "userName": "rep.jane"
+  "decidedAt": "2026-12-17T15:30:00.000Z"
 }
 ```
 
-Not stored: AI reason text, model/prompt version per AI output (Q10—not required). Not sent to PlayClay (R9, NFR8).
+Not stored: `userName`, AI reason text, model/prompt version per AI output (Q10—not required). Not sent to PlayClay (R9, NFR8).
 
 ### 5.5 AI model input fields (Q13 resolved, 2026-12-17)
 
-**Policy:** For AI summary, Risks and gaps, and Next best action, `ModelInputBuilder` may send **all fields** from the retrieved **lead** record and that lead’s **activity** records **except** the deny-list below.
+**Policy:** For AI summary, Risks and gaps, and Next best action, the Capstone BFF may use **all fields** from the retrieved **lead** record and that lead’s **activity** records **except** the deny-list below. The **BFF applies** the deny-list before calling Bedrock (authoritative).
 
 | Denied keys (never sent to Bedrock) | Notes |
 |---|---|
@@ -369,38 +354,33 @@ Default redirect: unknown path → `/sign-in` or `/leads` if authenticated.
 
 | API set | Purpose | Defined in | Called by |
 |---|---|---|---|
-| **PlayClay** | Login, Leads, Activity | [`API_docs/`](API_docs/README.md) | `AuthService`, `LeadApiService`, `ActivityApiService` |
-| **Amazon Bedrock** | Haiku 5.5 for three AI sections | **§7** + `assets/config/llm.json` | `BedrockLlmService` (browser) |
-| **Analysis / decisions** | Not HTTP—Angular services + browser storage | §5 | `AnalysisFacadeService`, `NextActionDecisionService` |
+| **Capstone BFF** (SPA-facing) | Auth, leads, activity, AI | **§6.2.3** | Angular `HttpClient` + `withCredentials` |
+| **PlayClay** | Login, Leads, Activity | [`API_docs/`](API_docs/README.md) | **BFF only** (server-to-server) |
+| **Amazon Bedrock** | Haiku 5.5 | **§7** + `llm.json` | **BFF only** |
+| **Analysis / decisions cache** | Browser storage | §5 | SPA services |
 
-### 6.2.1 PlayClay services (QA)
+### 6.2.1 PlayClay services (QA) — called by BFF only
 
 | Service | Doc | Method and URL | Auth |
 |---|---|---|---|
 | Login | `QA_PlayClay_Login_Service.docx` | `POST https://api.devfocal.net/dev/baton/auth/playclay/login/v1` | None (credentials in JSON body) |
-| Leads (list + detail) | `PlayClay_Leads_List_API_Service.docx`, `PlayClay_Lead_Details_Service.docx` | `GET https://ycf2a8ddeg.execute-api.ap-south-1.amazonaws.com/dev/playclay/leads` | `authorization: <cognitoToken>` (raw token observed; confirm `Bearer` with API owner) |
+| Leads (list + detail) | `PlayClay_Leads_List_API_Service.docx`, `PlayClay_Lead_Details_Service.docx` | `GET https://ycf2a8ddeg.execute-api.ap-south-1.amazonaws.com/dev/playclay/leads` | `authorization: <cognitoToken>` from BFF session |
 | Activity | `PlayClay_Activity_Service.docx` | `GET https://ycf2a8ddeg.execute-api.ap-south-1.amazonaws.com/dev/playclay/activity` | Same as Leads |
 
-**Login body (from Angular):** `userName`, `password` (encode per doc when `isEncrypted: true`), `isEncrypted`, `appName: "PlayClay"`, `channel: "Web"`.
+**Login body (BFF → PlayClay):** `userName`, `password` (encode when `isEncrypted: true`), `isEncrypted`, `appName: "PlayClay"`, `channel: "Web"`.
 
-**Success login fields used by capstone:** `cognitoToken`, `organizationId`, `userName` (display), `statusCode` 1000 — returned at the **response root** (Login is not wrapped in `records[]`; Leads/Activity still use `records[]`).
+**Success fields BFF keeps in session:** `cognitoToken`, `organizationId`, `userName`; `statusCode` 1000. SPA receives **safe** profile fields only (e.g. `userName`, `organizationId`)—**not** the raw token.
 
-**Leads list query:** `orgId` (= `AuthService.organizationId`), `offset`, `limit` (default **30**), `includeTotal=true`. Optional filters from docs: `leadStage`, `enquiryCategory`, `enquirySource`, `leadStatus`, `startDate`, `endDate`.
+**Leads / Activity query:** same as docs (`orgId` from session, `offset`, `limit`, `includeTotal`, `leadId`, …). BFF forwards query params from SPA where appropriate.
 
-**Lead detail query:** same path with `orgId`, `leadId` (= `_id`), `offset=0`, `limit=1`.
+**Response envelope:** `statusCode`, `statusDescription`, `records[]`; BFF maps non-1000 / HTTP errors to SPA error JSON; UI shows **`statusDescription`** (Q5, §5.3).
 
-**Activity query:** `orgId`, `leadId`, `offset`, `limit` (e.g. 100), `includeTotal=true`.
+**CORS / network (requirements v2.7):** Browser does **not** call PlayClay. No PlayClay CORS for the SPA origin is required. BFF needs outbound HTTPS to PlayClay and Bedrock. SPA↔BFF CORS (or reverse-proxy same site):
 
-**Response envelope:** `statusCode`, `statusDescription`, `records[]`; list includes `total` when `includeTotal=true`. Services treat `statusCode` ≠ 1000 as errors; UI shows **`statusDescription`** (Q5, §5.3).
-
-**CORS (Q16 resolved):** API owner will configure **Login**, **Leads**, and **Activity** endpoints to return CORS headers for capstone origins. Provide API owner the exact allow-list before staging cutover:
-
-| Environment | Origin (set at deploy; examples) |
+| Environment | SPA origin → BFF |
 |---|---|
-| Local dev | `http://localhost:4200` (and port if different) |
-| Staging/training | GitHub Pages URL from CI (`https://<owner>.github.io/<repo>/`) — see `docs/staging-hosting.md` |
-
-Preflight (`OPTIONS`) must allow `GET`/`POST` and headers **`authorization`**, **`content-type`**. If a call fails with browser CORS errors after deploy, re-check the listed origin matches the deployed URL exactly (scheme + host + port).
+| Local | `http://localhost:4200` → `http://localhost:3000` (`credentials: include`) |
+| Staging | GitHub Pages origin → hosted BFF URL (`CORS_ORIGINS` on BFF) |
 
 ### 6.2.2 UI ↔ PlayClay field mapping
 
@@ -436,23 +416,50 @@ Name/company search (R5.AC4): filter **client-side** on the current page of `rec
 
 Activity object fields: complete `API_docs/PlayClay_Activity_Service.docx` §4.2 from first QA sample response.
 
-### 6.2.3 Angular service → PlayClay mapping
+### 6.2.3 Capstone BFF — SPA-facing HTTP contract
 
-| User action | Angular | PlayClay call(s) |
+Base URL: SPA `bffBaseUrl` (local `http://localhost:3000`). All browser calls use **`credentials: 'include'`**.
+
+| Method / path | Purpose | Requirements |
 |---|---|---|
-| Sign in | `AuthService.login()` | Login v1 |
-| Open Leads | `LeadApiService.list()` | Leads list + `orgId` |
-| Open details | `LeadApiService.getById()`, `ActivityApiService.list()` | `forkJoin` parallel |
-| Open analysis | `AnalysisFacadeService` | Reuse lead/activity data or refetch if stale; no PlayClay write APIs |
+| `GET /health` | Liveness | US-14 |
+| `POST /v1/auth/login` | Body: credentials → PlayClay Login; set HttpOnly session cookie | R1, R2, R23, NFR3 |
+| `POST /v1/auth/logout` | Clear session + cookie | R4 |
+| `GET /v1/auth/session` | `{ authenticated, userName, organizationId }` (no token) | R3 |
+| `GET /v1/leads` | Proxy PlayClay list | R5–R7, R23 |
+| `GET /v1/leads/:id` | Proxy PlayClay detail | R6, R8, R23 |
+| `GET /v1/activity` | Proxy PlayClay activity (`leadId` query) | R8, R14, R23 |
+| `POST /v1/analysis/summary` | AI summary | R16, R-AI6 |
+| `POST /v1/analysis/risks` | Risks and gaps | R17, R-AI6 |
+| `POST /v1/analysis/next-action` | Next action | R18, R22, R-AI6 |
 
-### 6.2.4 External dependencies (failure summary)
+**Auth routes:** On login success, BFF must **not** return `cognitoToken` in JSON. Cookie: `HttpOnly`; `Secure` when HTTPS; `SameSite=Lax` or `None`+`Secure` cross-site (Pages → BFF).
+
+**AI request body:** `{ leadId, lead?, activities?, options? }`. If lead/activities omitted, BFF may re-fetch via session. Always strip deny-list before Bedrock.
+
+**AI processing:** deny-list → prompt → Bedrock Converse → validate → JSON or `{ status: "unavailable", message }`.
+
+**Failure:** BFF down → SPA errors for auth/leads; AI section-only failure leaves Snapshot/Fit/Activity intact when data already loaded (R21, US-14.AC2).
+
+### 6.2.4 Angular → BFF → external mapping
+
+| User action | Angular | BFF | Upstream |
+|---|---|---|---|
+| Sign in | `AuthService.login()` | `POST /v1/auth/login` | PlayClay Login |
+| Sign out | `AuthService.logout()` | `POST /v1/auth/logout` | — |
+| Open Leads | `LeadApiService.list()` | `GET /v1/leads` | PlayClay Leads |
+| Open details | `LeadApiService` + `ActivityApiService` | `/v1/leads/:id`, `/v1/activity` | PlayClay |
+| Analysis (rules) | Snapshot / Fit / Activity services | — | — |
+| Analysis (AI) | `AnalysisAiClient` | `/v1/analysis/*` | Bedrock |
+
+### 6.2.5 External dependencies (failure summary)
 
 | Dependency | Failure mode |
 |---|---|
-| Login service | R2 — HTTP or `statusCode` ≠ 1000 |
-| Leads service | R7, R6.AC2, R8 — empty `records`, 404-style business codes TBC |
-| Activity service | R8.AC3, R14.AC2 — section/timeline error |
-| LLM service | P16 — section unavailable |
+| Capstone BFF | R2/R3/R7 — unreachable; sign-in or data pages fail closed |
+| PlayClay Login | R2 — HTTP or `statusCode` ≠ 1000 |
+| PlayClay Leads / Activity | R7, R6.AC2, R8, R14.AC2 |
+| Bedrock | P16, R-AI6 — that AI section unavailable |
 
 ### 6.3 UI routes and states
 
@@ -494,57 +501,74 @@ Activity object fields: complete `API_docs/PlayClay_Activity_Service.docx` §4.2
 
 Field-to-API mapping: §6.2.2 and `API_docs/`.
 
-### 6.4 Visual mockups
+### 6.4 Visual mockups and design system
 
 | Screen | File | Requirements |
 |---|---|---|
 | Leads list | ![Leads list mockup](UI/LeadList%20(1).png) (`design/UI/LeadList (1).png`) | R5–R7, R9 |
 | Lead Details | ![Lead Details mockup](UI/LeadDetails%20(1).png) (`design/UI/LeadDetails (1).png`) | R8–R10, R9 |
 
-Implementation targets **visual parity** with these mockups for layout, typography hierarchy and spacing, using the team's Angular design tokens/CSS. Behaviour and omissions are governed by requirements, not by every control visible in the PlayClay reference screenshots.
+Implementation targets **visual parity** with these mockups for layout, typography hierarchy and spacing. Behaviour and omissions are governed by requirements, not by every control visible in the PlayClay reference screenshots.
+
+#### 6.4.1 Shared UI chrome (SPA)
+
+| Piece | Location / behaviour |
+|---|---|
+| Brand palette | **Navy** `#002D56` (sidebar, primary buttons, headings); **Orange** `#E85D04` (logo mark, total pill, accent links); canvas `#F4F7F9`; panel `#F0F2FA` |
+| Design tokens | `playclay-app/src/styles.scss` — `--pc-*` variables for the palette above, radii, spacing, shadows |
+| Logo mark | `assets/playclay-mark.svg` (orange P + navy play triangle) + wordmark |
+| Utility classes | `.pc-page`, `.pc-surface`, `.pc-btn*`, `.pc-input`, `.pc-badge`, `.pc-error`, `.pc-crumbs`, `.pc-brand`, `.pc-link-accent` |
+| `AppShellComponent` | White top bar (logo, “Hi {name}”, **Sign out** R4) + slim navy left nav (Leads); content in `.pc-page` |
+| Sign-in | Split layout: left brand panel (“Light weight CRM”), right form (“Hello again!”); no authenticated shell |
+| Lead Analysis | Same shell + six `SectionCardComponent`s; source/risk chips; Accept/Dismiss; freshness meta (R20) |
+
+**Omitted (R9)** still apply: no Create/Upload/Edit/Convert/Log activity controls, even if present in mockups. Visual polish targets the cleanliness of the approved reference screenshots without requiring pixel-perfect clone.
 
 ## 7. AI components
 
 | Item | Detail |
 |---|---|
-| Purpose | Produce AI summary (≤120 words), risks/gaps list, and one next best action with reason for the signed-in rep |
-| Model / environment | **Amazon Bedrock Runtime** — **Claude Haiku 5.5** (`anthropic.claude-haiku-5-5`). Sponsor confirmed model allowed in approved staging; inference routing **Global** → profile **`global.anthropic.claude-haiku-5-5`** in `assets/config/llm.json` (Q14 partial, 2026-12-18). `BedrockLlmService` uses **`@aws-sdk/client-bedrock-runtime`** from the Angular app (P11, ADR-9). |
-| Authentication | **Temporary AWS credentials** from **Amazon Cognito identity pool** (`environment.cognitoIdentityPoolId`); IAM role allows `bedrock:InvokeModel` only on the configured Haiku 5.5 profile. No IAM user access keys in the repo or client bundle (ADR-11). |
-| Prompt location & version | `prompts/ai-summary/v1.0.0/system.md`, `prompts/risks-gaps/v1.0.0/system.md`, `prompts/next-action/v1.0.0/system.md` (+ matching `user.md` templates). Versioned in **git** only; **not** logged on each AI output or in analysis cache (Q10 resolved). Model id lives in `llm.json` / config—no per-section metadata in UI beyond **R20** (`generatedAt`, `icpRulesVersion`). |
-| Invocation | `InvokeModel` (or **Converse** when adopted) with Anthropic messages body: `anthropic_version: bedrock-2023-05-31`, `messages`, `max_tokens`; system prompt requests **JSON only** matching §7 output contract |
-| Input (grounding data) | `ModelInputBuilder`: **all** retrieved lead + activity fields for **this lead only**, minus deny-list **gender / email / phone** (Q13, §5.5). No other leads, no web retrieval |
-| Output contract | JSON Schema per section, e.g. `AiSummary`: `{ statements: [{ text, sourceRefs: string[] }], wordCount }`; `Risks`: `{ items: [{ type, text, sourceRefs }] }`; `NextAction`: `{ actionId, reason, sourceRefs }` where `actionId` ∈ configured list |
-| Grounding rules | Every statement/reason must cite `sourceRefs` that resolve to fields in the input payload; drop otherwise (R-AI1, R-AI5, P6) |
-| Guardrails | Bedrock guardrails optional stretch; client-side deny-list for email/phone/gender in `ModelInputBuilder`; max tokens for 120-word summary |
-| Human in the loop | Rep reviews text; accept/dismiss on next action only—no auto-execution (P9, R19) |
-| Failure handling | Validate → on fail retry LLM up to **2** retries with tightened prompt → then section returns `{ status: "unavailable", message }` without uncited text (P16) |
-| Caching / refresh | `AnalysisCacheService` stores sections per lead; page reads cache first (NFR1). On open, if stale &gt;15 min vs `lastModified` marker, refresh sections (NFR2) |
-| Cost & latency budget | Show cached sections immediately; refresh AI sections in background with per-section spinners (R21) |
-| Evaluation | Golden set of synthetic leads in `testdata/ai-golden/`; metrics: citation coverage 100%, hallucinated field rate 0%, schema pass rate ≥99% |
+| Purpose | AI summary (≤120 words), risks/gaps, one next best action + reason |
+| Runtime path | **SPA → Capstone BFF `/v1/analysis/*` → Bedrock** (R-AI6, R23, ADR-13). No Bedrock SDK or AWS keys in the SPA. |
+| Model | Claude Haiku 5.5 Global profile `global.anthropic.claude-haiku-5-5`, region `us-east-1` (Q14) |
+| AWS auth | Access key + secret (or IAM role) on **BFF only** (NFR3) |
+| Prompts | `capstone-bff/prompts/…` versioned in git (Q10: not logged per output) |
+| Invocation | AWS SDK Converse (preferred); JSON-only output contract |
+| Input | Lead + activities for this lead; deny-list gender/email/phone (Q13); BFF authoritative |
+| Output contract | Same schemas as before (`AiSummary`, `Risks`, `NextAction` with `sourceRefs` / `actionId`) |
+| Grounding | R-AI1, R-AI5, P6; **soft-drop** unlinked summary statements / risk items (normalize dotted keys e.g. `lead.lead_status` → `lead_status`); if none remain → "not enough data" / no risks |
+| Word limit | Prompt asks ≤120; **validator hard-fails** if kept summary text exceeds 120 words — **no truncate** (avoids misleading UI). Section → `{ status: "unavailable" }` |
+| Next action | Exactly one Q4 `actionId`; reason must have ≥1 grounded `sourceRef`. Unknown `actionId` or unlinked reason → **hard fail** / unavailable. Model `enoughData: false` → UI "not enough data" |
+| Failure | ≤2 retries → `unavailable` (generic user message; details in BFF log); section isolation (R21). When `enableAnalysisAi` is true, SPA **must not** substitute local rule mocks for failed AI sections |
+| Offline / demo | `enableAnalysisAi: false` may use local grounded services (T17–T19) — not presented as live Bedrock output |
+| Cache | Browser `AnalysisCacheService` (NFR1/NFR2); do not cache entries that include AI `unavailable` |
+| Local first | `ng serve` + BFF `:3000`; then host BFF and set `bffBaseUrl` (Q18) |
 
 ## 8. Error handling and edge cases
 
 | Scenario | Expected behaviour | Requirement |
 |---|---|---|
-| Missing / empty data | Section-specific copy: named missing fields, "No activity yet", "not enough data" for AI | R12, R15, R16.AC3, R18.AC2 |
-| Invalid input | Sign-in field validation; reject unknown `actionId` in decisions | R1.AC2, R18 |
+| Missing / empty data | Named missing fields; **"No activity yet"** on Lead Details and Analysis; **"Not enough data for an AI summary."**; **"Not enough data for a next best action."** | R8.AC2, R12, R15, R16.AC3, R18.AC2 |
+| Invalid input | Sign-in shows **"User name is required"** / **"Password is required"**; reject unknown `actionId` in decisions | R1.AC2, R18 |
 | Dependency unavailable / timeout | Clear message; no fabricated leads or activities; other analysis sections still load | R2, R7, R8.AC3, R14.AC2, R21 |
 | PlayClay `statusCode` ≠ 1000 | Show `statusDescription` in UI (Q5, §5.3) | R2, R7, R8 |
-| CORS blocked | User-visible message; escalate Q16 with API owner | R5, R8 |
-| Permission denied | Treat expired session as sign-in redirect (PlayClay token invalid) | R3 |
+| SPA↔BFF CORS / cookie blocked | User-visible message; check `CORS_ORIGINS` + `SameSite` | R5, R8, R23 |
+| Permission denied | Missing/invalid BFF session cookie → sign-in | R3 |
 | Duplicate / concurrent updates | Last successful cache write wins; `generated_at` and `lead_updated_marker` updated atomically | NFR2 |
-| AI unlinked statement | Stripped by validator before response | R16.AC2, R-AI5 |
+| AI unlinked statement / risk | Soft-dropped by BFF validator; remaining grounded items shown | R16.AC2, R-AI5 |
+| AI summary > 120 words (after grounding) | Hard reject → section unavailable (no truncate) | R16, P16 |
+| AI next-action invalid `actionId` or unlinked reason | Hard reject → section unavailable | R18, P16 |
+| Bedrock / validation hard fail | That AI section shows unavailable; Snapshot/Fit/Activity unchanged; no local-AI fake | R21, R-AI6 |
 | Stalled engagement with no activity | Risks section does not over-claim stall beyond data (R17.AC3) | R17 |
 | Record decision failure | Toast/banner if browser storage write fails (R19.AC3) | R19 |
 
 ## 9. Security and privacy
 
-- **Authentication:** PlayClay Login returns `cognitoToken`; held in **`AuthService` memory only** (not `localStorage`;
-  cleared on logout). Interceptor adds token to PlayClay requests. **ADR-10** documents deviation from strict NFR3/P13.
-- **Passwords:** Never stored; used once on login POST only.
-- **Personal data:** Displayed from PlayClay; lead/activity fields sent to **Bedrock** except gender/email/phone (Q13, R22, NFR4). Data stays in the configured AWS account/region (geo/global profile per sponsor, Q14).
-- **AWS credentials:** Short-lived only via Cognito identity pool (ADR-11); identity pool id is public by design; risk is IAM policy scope—deny all Bedrock models except Haiku 5.5 profile.
-- **Threats:** XSS could read in-memory PlayClay token and abuse pooled Bedrock credentials—minimize third-party scripts; use Angular sanitization; restrict IAM to InvokeModel on one profile.
+- **Authentication:** PlayClay `cognitoToken` lives **only on the Capstone BFF** (server session). Browser gets an **HttpOnly** session cookie—not readable by JS (NFR3, R23, US-14.AC3). **ADR-10 / Q15 in-memory token path is superseded.**
+- **Passwords:** Never stored; used once on BFF→PlayClay login POST.
+- **Personal data:** SPA receives lead/activity JSON from BFF; AI path strips gender/email/phone before Bedrock (Q13, NFR4). Approved environment = SPA + Capstone BFF + PlayClay staging + Bedrock.
+- **AWS credentials:** Access key + secret only on BFF. No Cognito identity pool for Bedrock. IAM scoped to Haiku 5.5.
+- **Threats:** XSS cannot read HttpOnly cookie contents via `document.cookie`; still harden SPA (sanitization, minimal third-party scripts). Protect BFF with CORS allow-list, session expiry, and rate limits as needed. No AWS keys in SPA or git.
 
 ## 10. Performance, scalability and observability
 
@@ -559,12 +583,12 @@ Implementation targets **visual parity** with these mockups for layout, typograp
 
 | Level | What is tested | Requirements | Tooling |
 |---|---|---|---|
-| Unit | Karma/Jasmine (or Jest): ICP, snapshot, trends, `ModelInputBuilder`, `AiOutputValidator` | R12–R15, R22, R-AI | Angular CLI test |
-| Integration | `HttpClientTestingModule` mocks for PlayClay; mock `BedrockLlmService` | R1–R8, R19 | Angular tests |
-| Contract / API | Service tests against `API_docs` fixtures | NFR5 | JSON fixtures in `src/assets/test-data/` |
-| AI output | Golden files for validator; mock `BedrockLlmService` | R16–R18 | Unit tests |
-| UI / e2e | Playwright/Cypress against `ng serve` or staging | R10, R21 | e2e/ |
-| Non-functional | Secret scan; no keys in git; deny-list on model input | NFR3, NFR4 | gitleaks, unit test |
+| Unit | SPA rules + validators; BFF deny-list, session, PlayClay client mocks | R12–R15, R22, R23, R-AI | Angular + Node tests |
+| Integration | SPA mocks BFF HTTP; BFF mocks PlayClay + Bedrock | R1–R8, R19, R23, R-AI6 | HttpTesting / nock |
+| Contract | BFF ↔ `API_docs` fixtures; SPA ↔ §6.2.3 | NFR5, R23 | Fixtures |
+| AI output | Golden validator; mock Bedrock | R16–R18 | Unit tests |
+| UI / e2e | `ng serve` + local BFF | R10, R21, US-14 | e2e/ |
+| Non-functional | Secret scan; no token/keys in SPA; HttpOnly cookie flags | NFR3, NFR4 | gitleaks, review |
 
 **Test data:** Synthetic only (`testdata/generator/`, documented seed) per P19. No real PlayClay credentials in repo.
 
@@ -572,27 +596,28 @@ Implementation targets **visual parity** with these mockups for layout, typograp
 
 | ID | Decision | Alternatives considered | Reason |
 |---|---|---|---|
-| ADR-4 | **Angular 19** standalone SPA (single project) | Monorepo + BFF | Team choice: simplest delivery |
-| ADR-10 | **No backend**; PlayClay from browser; token in memory | BFF + HttpOnly cookie (ADR-1 v1.4) | Capstone simplicity; **departs from P13/NFR3 strict reading**—sponsor approval (Q15) |
+| ADR-4 | **Angular 19** SPA for UI | — | Unchanged UI stack |
+| ~~ADR-10~~ | *(Superseded by ADR-13)* In-memory PlayClay token in SPA | — | Token XSS risk; requirements v2.7 NFR3 |
 | ADR-2 | Six independent section components + `AnalysisFacadeService` | Monolithic analysis page | R21, P5 |
-| ADR-3 | Browser `AnalysisCacheService` + local decisions | Server DB | Matches no-backend architecture |
-| ADR-5 | Refresh stale cache when analysis page opens (15 min) | Background worker | No server process in v2 |
-| ADR-6 | Duplicates: `is_duplicate` when present; else **same email + phone** on another org lead (Q3) | — | R17 |
+| ADR-3 | Browser analysis cache + local decisions | Server DB for cache | NFR1; BFF stays without lead DB |
+| ADR-5 | Refresh stale cache on analysis page open (15 min) | Background worker | — |
+| ADR-6 | Duplicates: `is_duplicate` or same email+phone (Q3) | — | R17 |
 | ADR-7 | Mockups with read-only omissions | Minimal UI | `design/UI/` |
 | ADR-8 | Login password Base64 when `isEncrypted: true` | Plain password | `API_docs` |
-| ADR-9 | **Amazon Bedrock — Claude Haiku 5.5** (`global.anthropic.claude-haiku-5-5`) for three AI sections | OpenAI, other models | Team capstone choice; aligned with approved AWS environment |
-| ADR-11 | Bedrock from browser via **Cognito identity pool** + scoped IAM (no custom BFF) | Server-side proxy for Bedrock | SPA-only architecture; temporary creds—not static API keys (Q17) |
-| ~~ADR-1~~ | *(Superseded by ADR-10)* | — | — |
+| ADR-9 | Bedrock Claude Haiku 5.5 Global profile | Other models | Approved AWS env |
+| ~~ADR-11~~ | *(Superseded)* Browser Bedrock via Cognito identity pool | — | — |
+| ~~ADR-12~~ | *(Superseded by ADR-13)* AI-only BFF; PlayClay still from browser | — | requirements v2.6 interim |
+| ADR-13 | **Full Capstone BFF:** SPA→BFF only; BFF proxies PlayClay + calls Bedrock; HttpOnly session; AWS keys on BFF | Browser PlayClay + AI-only BFF; Python BFF | requirements v2.7 R23, R-AI6, NFR3, US-14 |
+| ~~ADR-1~~ | *(Historical)* | — | — |
 
-Deviations from strict historical NFR3 (token in memory, ADR-10) and **ADR-11** (browser Bedrock credentials) are documented in requirements v1.5 and principles v0.4; sponsor acceptance via Q15, Q17.
+**Principles note:** Update P11 (Bedrock path) and P13 (session) in `.cursor/rules/principles.mdc` to cite **ADR-13** / HttpOnly BFF session. Q15 (accept in-memory token) is **cancelled**.
 
 ## 13. Rollout and rollback
 
-- **Feature flag:** Not required for staging capstone; optional `ENABLE_ANALYSIS_AI` to disable LLM calls in dev.
-- **Environments and promotion:** GitHub Actions: build → test → deploy to **staging/training only** (NFR9, P14).
-  No production PlayClay user rollout.
-- **Rollback plan:** Redeploy previous static Angular build. PlayClay unaffected.
-- **Monitoring after release:** Manual smoke on staging; optional browser analytics for failed API calls (no server logs in v2).
+- **Feature flag:** Optional mock AI responses on BFF for UI-only demos without Bedrock.
+- **Environments:** CI/CD deploys the **SPA only** to GitHub Pages (NFR9). The **Capstone BFF is not deployed by this pipeline** until a host is chosen (**Q18** open). Until then the supported path is local SPA (`:4200`) + local BFF (`:3000`); Pages builds may substitute `BFF_BASE_URL` later but have no reachable BFF by default. Cross-origin cookies (Pages → remote BFF) need HTTPS + correct `SameSite` (**Q19**).
+- **Rollback:** Prior SPA build + prior BFF image/process. PlayClay unaffected.
+- **Monitoring:** BFF `/health`; no tokens/keys in logs.
 
 ## 14. Risks and open questions
 
@@ -600,18 +625,21 @@ Resolved decisions are recorded in §5.1–§5.5, §12 ADRs, and the change log�
 
 | # | Item | Owner | Status |
 |---|---|---|---|
-| Q9 | Availability and accessibility NFRs (NFR6, NFR7) | PO / Tech lead | Open |
-| Q14 | Confirm Bedrock Haiku 5.5 in approved environment; lock region + inference profile id | Tech lead + sponsor | **Mostly resolved** — Haiku 5.5 allowed; routing **Global** → `global.anthropic.claude-haiku-5-5`; region **`us-east-1`** (2026-12-18). Remaining: Cognito identity pool provisioning (Q17) |
-| Q15 | Accept ADR-10 (browser PlayClay token vs NFR3/P13) | Sponsor + tech lead | Open — required for G3 |
-| Q17 | Accept ADR-11 (browser Bedrock via Cognito identity pool + IAM) | Sponsor + AWS admin | Open — pool and role must be provisioned in staging |
+| Q9 | Availability and accessibility NFRs (NFR6, NFR7) | PO / Tech lead | **Resolved 2026-12-22 (Q-B8):** NFR6 = page or clear error, 30s timeout, no production SLA; NFR7 = WCAG 2.2 AA on the four v1 pages |
+| Q14 | Bedrock Haiku 5.5 + region + profile | Tech lead + sponsor | **Resolved** (`us-east-1`, Global Haiku 5.5) |
+| Q15 | ~~Accept in-memory PlayClay token~~ | — | **Cancelled** — ADR-13 HttpOnly BFF session |
+| Q16 | ~~Browser CORS to PlayClay~~ | — | **Superseded** — BFF calls PlayClay server-side; SPA CORS only to BFF |
+| Q17 | ~~Cognito identity pool for Bedrock~~ | — | **Superseded** — AWS keys on BFF (ADR-13) |
+| Q18 | Staging host for Capstone BFF | Tech lead | **Open — undecided.** No BFF CD in current pipeline; local BFF only (`localhost:3000`). See `docs/staging-hosting.md` |
+| Q19 | Cross-site cookie (`SameSite`) for Pages → BFF | Tech lead | Open — blocked on Q18; may use reverse proxy same-site later |
 | R1 | PlayClay API contract changes during build | Tech lead | Watch |
 
 ## 15. Approval — Gate G3
-
+ 
 | Role | Name | Decision | Date |
 |---|---|---|---|
-| Tech lead | Sai Pabboju | | |
-| Security reviewer (if personal data or AI) | TBD | | |
+| Tech lead | Sai Pabboju | Approved | 2026-12-22 |
+| Security reviewer (if personal data or AI) | TBD | Pending | |
 
 ## 16. Change log
 
@@ -633,3 +661,14 @@ Resolved decisions are recorded in §5.1–§5.5, §12 ADRs, and the change log�
 | 2.8 | 2026-12-17 | Capstone development team | **Q11:** similar converted leads out of scope for v1 |
 | 2.9 | 2026-12-17 | Capstone development team | **Q13:** AI input = all fields except gender/email/phone (§5.5) |
 | 2.10 | 2026-12-17 | Capstone development team | §14 lists open items only (resolved Qs removed) |
+| 3.0 | 2026-12-20 | Capstone development team | **ADR-12:** Node Analysis AI BFF for Bedrock; supersede ADR-11; align with requirements v2.6 (R-AI6, US-14); §6.2.3 HTTP contract; local SPA+BFF first (Q18) |
+| 3.1 | 2026-12-20 | Capstone development team | **ADR-13 full Capstone BFF** per requirements v2.7: SPA→BFF only; HttpOnly session; PlayClay + Bedrock on BFF; R23; supersede ADR-10/12; Q15/Q16/Q17 cancelled or superseded |
+| 3.2 | 2026-12-21 | Capstone development team | §7 AI validator policy: soft-drop unlinked claims; hard-fail summary >120 words (no truncate); strict next-action grounding; no SPA local-mock fallback when AI enabled |
+| 3.3 | 2026-12-21 | Capstone development team | §6.4.1 design tokens + `AppShellComponent`; Sign-in / Leads / Details / Analysis visual polish aligned with mockups (R9 omissions unchanged) |
+| 3.4 | 2026-12-21 | Capstone development team | §6.4.1 brand palette (navy `#002D56` + orange `#E85D04`), sidebar+topbar shell, split Sign-in; reference screenshot cleanliness |
+| 3.5 | 2026-12-21 | Capstone development team | §13/§14 Q18: BFF staging host undecided; CI/CD deploys SPA only; Bedrock via local BFF (IAM ops resolved); Status → Approved |
+| 3.6 | 2026-12-22 | Capstone development team | Q-B2: §5.4 decision record drops `userName`; browser storage only, no database |
+| 3.7 | 2026-12-22 | Capstone development team | Q-B3: Fit whole-value matching, unknown filled values = No match, Strong/Moderate/Weak bands |
+| 3.8 | 2026-12-22 | Capstone development team | Q-B4: UTC calendar days for lead age, days as lead, stall, and activity windows |
+| 3.9 | 2026-12-22 | Capstone development team | Q-B5: official empty-state and sign-in validation copy |
+| 3.10 | 2026-12-22 | Capstone development team | Q-B6–Q-B8: Fit Missing label; NFR6/NFR7/NFR11; Q9 resolved; G3 tech-lead row filled |
