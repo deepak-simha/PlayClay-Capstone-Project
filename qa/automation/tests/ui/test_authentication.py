@@ -45,6 +45,7 @@ def test_tc_002_sign_in_with_empty_username(app, network):
     app.sign_in.wait_ready()
     app.sign_in.fill(None, "any-password-QA")
     app.sign_in.click_submit()
+    app.sign_in.wait_for_field_errors(1)
     errors = " | ".join(app.sign_in.field_errors())
     assert _no_login_request(network), f"Expected no sign-in attempt. {exp}"
     assert app.base.is_on("sign-in"), exp
@@ -61,6 +62,7 @@ def test_tc_003_sign_in_with_empty_password(app, network, settings):
     app.sign_in.wait_ready()
     app.sign_in.fill(settings.credentials()[0], None)
     app.sign_in.click_submit()
+    app.sign_in.wait_for_field_errors(1)
     errors = " | ".join(app.sign_in.field_errors())
     assert _no_login_request(network), f"Expected no sign-in attempt. {exp}"
     assert app.base.is_on("sign-in"), exp
@@ -76,6 +78,7 @@ def test_tc_004_sign_in_with_both_fields_empty(app, network):
     app.sign_in.open()
     app.sign_in.wait_ready()
     app.sign_in.click_submit()
+    app.sign_in.wait_for_field_errors(2)
     errors = app.sign_in.field_errors()
     assert _no_login_request(network), f"Expected no sign-in attempt. {exp}"
     assert app.base.is_on("sign-in"), exp

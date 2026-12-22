@@ -145,6 +145,20 @@ class AnalysisPage(BasePage):
     def dismiss_button(self) -> Locator:
         return self.by_role(L.DISMISS, self.section("Next best action"))
 
+    def decide(self, decision: str, timeout: float = 10_000) -> str:
+        """Click Accept or Dismiss and wait until the page confirms or reports an error.
+        Returns the Next best action section text."""
+        btn = self.accept_button() if decision == "accept" else self.dismiss_button()
+        btn.wait_for(state="visible", timeout=timeout)
+        self.page.wait_for_load_state("networkidle", timeout=timeout)
+        btn.click()
+        sec = self.section("Next best action")
+        try:
+            sec.locator(f"{L.OK}, {L.DECISION_ERROR}").first.wait_for(state="visible", timeout=timeout)
+        except Exception:  # noqa: BLE001 - caller asserts on the returned text
+            pass
+        return self.section_text("Next best action")
+
     def decision_error(self) -> str:
         loc = self.section("Next best action").locator(L.DECISION_ERROR)
         return _t(loc.first.inner_text()) if loc.count() else ""

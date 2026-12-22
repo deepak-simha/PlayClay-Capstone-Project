@@ -137,6 +137,10 @@ def dialogs(page):
 @pytest.fixture
 def app(page, backend, network, settings):
     page.set_default_timeout(15_000)
+    throttle = float(os.environ.get("QA_CPU_THROTTLE", "0") or 0)
+    if throttle > 1:  # simulate a slow CI runner locally (Chromium DevTools)
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": throttle})
     if settings.real_bff and not settings.credentials()[0]:
         pytest.skip("BLOCKED: QA_USER / QA_PASSWORD not set for this mode (owner: QA lead)")
     return App(page, settings)

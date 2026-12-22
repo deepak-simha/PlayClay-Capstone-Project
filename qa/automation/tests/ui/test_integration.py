@@ -27,8 +27,7 @@ def test_tc_119_complete_user_journey_end_to_end(app, backend, network):
     app.analysis.wait_loaded()
     assert app.analysis.section_names() == SECTION_NAMES, f"Analysis page loads with 6 sections. {exp}"
     if backend.ai_content:
-        app.analysis.accept_button().click()
-        assert has(app.analysis.section_text("Next best action"), "Recorded"), f"Decision recorded. {exp}"
+        assert has(app.analysis.decide("accept"), "Recorded"), f"Decision recorded. {exp}"
     app.base.sign_out()
     app.base.wait_for_route("sign-in")
     assert app.base.is_on("sign-in"), f"Sign-out successful. {exp}"

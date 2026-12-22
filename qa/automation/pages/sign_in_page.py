@@ -45,6 +45,16 @@ class SignInPage(BasePage):
         self.fill(user, password)
         self.click_submit()
 
+    def wait_for_field_errors(self, count: int = 1, timeout: float = 5_000) -> None:
+        """Wait until at least `count` field messages are shown; returns quietly on timeout
+        so the test assertion reports what was (not) shown."""
+        try:
+            self.page.wait_for_function(
+                "([sel, n]) => document.querySelectorAll(sel).length >= n", arg=[L.FIELD_ERROR, count],
+                timeout=timeout)
+        except Exception:  # noqa: BLE001 - the assertion after this call reports the result
+            pass
+
     def field_errors(self) -> list[str]:
         return [t.strip() for t in self.page.locator(L.FIELD_ERROR).all_inner_texts()]
 

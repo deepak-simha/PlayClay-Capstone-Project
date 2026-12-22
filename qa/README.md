@@ -60,6 +60,9 @@ Reports (all under `qa/reports/`, git-ignored):
 | Accessibility (axe) | `reports/a11y/<page>.json` |
 | JUnit, server logs, Playwright traces | `reports/junit-<mode>.xml`, `reports/logs/`, `reports/playwright/` |
 
+To reproduce a slow CI runner locally, slow the browser CPU: `$env:QA_CPU_THROTTLE='4'` (4x slower) before
+`tools/run_suite.py`; remove it afterwards with `Remove-Item Env:QA_CPU_THROTTLE`.
+
 Reading results: **passed**; **xfail** means a known open defect (`@pytest.mark.defect("DEF-xx")`): the assertion still runs, and when the bug is fixed the unexpected pass fails the run until the defect is closed in `defect-log.csv`; **skipped "BLOCKED: ..."** means a value or access is missing, with the owner; **skipped "N/A in <mode>"** means the check belongs to another mode.
 
 ## 2. Real app (dev mode)

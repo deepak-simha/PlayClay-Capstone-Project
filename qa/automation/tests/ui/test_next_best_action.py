@@ -41,8 +41,7 @@ def _decide(app, backend, button: str, tc: str, decision: str, settings):
     a = app.analysis
     label = a.next_action_label()
     assert label in LABELS, f"Suggested step from the fixed list. {exp} | {label}"
-    (a.accept_button() if button == "accept" else a.dismiss_button()).click()
-    sec = a.section_text("Next best action")
+    sec = a.decide(button)
     assert has(sec, "Recorded"), f"Confirmation shown. {exp} | {sec}"
     recs = _decision_records(app, lead["_id"])
     assert recs, f"Stored in browser localStorage. {exp} | {list(app.storage()['local'])}"
@@ -120,7 +119,7 @@ def test_tc_091_recording_decision_fails(signed_in, backend):
                    Storage.prototype.setItem = function (k, v) {
                      if (String(k).includes('decision')) { throw new DOMException('QuotaExceededError'); }
                      return orig.call(this, k, v); }; }""")
-    signed_in.analysis.accept_button().click()
+    signed_in.analysis.decide("accept")
     msg = signed_in.analysis.decision_error()
     assert has(msg, "Decision was not recorded"), f"Expected: {exp} | shown: {msg}"
 
