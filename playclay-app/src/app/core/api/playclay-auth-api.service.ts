@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PlayClayErrorMapper } from '../errors/playclay-error.mapper';
+import { withRequestTimeout } from '../http/request-timeout';
 import {
   BffLoginRequest,
   BffLoginResponse,
@@ -24,6 +25,7 @@ export class PlayClayAuthApiService {
     return this.http
       .post<BffLoginResponse>(`${this.base}/v1/auth/login`, body, { withCredentials: true })
       .pipe(
+        withRequestTimeout(),
         map((response) => {
           if (response.status !== 'ok' || !response.organizationId) {
             throw new Error(response.message ?? 'Sign-in failed');
@@ -45,6 +47,7 @@ export class PlayClayAuthApiService {
     return this.http
       .post<{ status: string }>(`${this.base}/v1/auth/logout`, {}, { withCredentials: true })
       .pipe(
+        withRequestTimeout(),
         map(() => undefined),
         catchError((err) => throwError(() => PlayClayErrorMapper.fromHttp(err))),
       );
@@ -53,6 +56,9 @@ export class PlayClayAuthApiService {
   session(): Observable<BffSessionResponse> {
     return this.http
       .get<BffSessionResponse>(`${this.base}/v1/auth/session`, { withCredentials: true })
-      .pipe(catchError((err) => throwError(() => PlayClayErrorMapper.fromHttp(err))));
+      .pipe(
+        withRequestTimeout(),
+        catchError((err) => throwError(() => PlayClayErrorMapper.fromHttp(err))),
+      );
   }
 }

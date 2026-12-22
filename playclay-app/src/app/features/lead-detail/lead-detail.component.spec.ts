@@ -66,6 +66,14 @@ describe('LeadDetailComponent', () => {
     expect(text).toContain('vineeth bejugam');
     expect(text).toContain('Analyse lead');
     expect(text).toContain('Connect next week');
+    expect(text).toContain('New');
+    expect(text).toContain('Open');
+    expect(text).toContain('Working');
+    expect(text).toContain('Converted');
+    expect(text).toContain('Not Converted');
+    const path = elStatusPath(fixture);
+    expect(path).toBeTruthy();
+    expect(path!.querySelector('li.current')?.textContent?.trim()).toBe('New');
     expect(text).toContain('Company');
     expect(text).toContain('Email');
     expect(text).toContain('Second email');
@@ -83,6 +91,28 @@ describe('LeadDetailComponent', () => {
     expect(Array.from(el.querySelectorAll('button, a')).map((n) => n.textContent?.trim())).not.toContain(
       'Edit',
     );
+  });
+
+  it('states there is no activity when the lead has none (DEF-013 / R8.AC2)', () => {
+    facade.load.and.returnValue(
+      of({
+        lead: {
+          _id: 'L1',
+          lead_name: 'Sam Draft',
+          company: 'fr',
+          lead_status: 'Working',
+          created_date: '2026-12-15T15:18:33.597Z',
+        },
+        activities: [],
+        activityError: null,
+      }),
+    );
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('No activity yet');
+    expect(text).toContain('Lead created');
+    const path = elStatusPath(fixture);
+    expect(path?.querySelector('li.current')?.textContent?.trim()).toBe('Working');
   });
 
   it('shows timeline API error while keeping lead fields (R8.AC3)', () => {
@@ -111,3 +141,7 @@ describe('LeadDetailComponent', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Lead not found');
   });
 });
+
+function elStatusPath(fixture: ComponentFixture<LeadDetailComponent>): HTMLElement | null {
+  return (fixture.nativeElement as HTMLElement).querySelector('ol.status-path');
+}

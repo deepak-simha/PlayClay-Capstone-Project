@@ -7,4 +7,5 @@ export const environment = {
   /** Injected at CI deploy — placeholder only in git until Q18 */
   bffBaseUrl: '${BFF_BASE_URL}',
   enableAnalysisAi: true,
+  requestTimeoutMs: 30_000,
 };

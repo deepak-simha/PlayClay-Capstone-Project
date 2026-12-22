@@ -10,12 +10,14 @@ import { FitService } from './fit.service';
 import { NextActionService } from './next-action.service';
 import { RisksGapsService } from './risks-gaps.service';
 import { SnapshotService } from './snapshot.service';
+import { DuplicateCheckService } from './duplicate-check.service';
 
 describe('AnalysisFacadeService', () => {
   let facade: AnalysisFacadeService;
   let detail: jasmine.SpyObj<LeadDetailFacade>;
   let cache: jasmine.SpyObj<AnalysisCacheService>;
   let aiClient: jasmine.SpyObj<AnalysisAiClient>;
+  let duplicates: jasmine.SpyObj<DuplicateCheckService>;
 
   const lead = {
     _id: 'L1',
@@ -27,6 +29,15 @@ describe('AnalysisFacadeService', () => {
     detail = jasmine.createSpyObj('LeadDetailFacade', ['load']);
     cache = jasmine.createSpyObj('AnalysisCacheService', ['get', 'set', 'clear', 'isFresh']);
     aiClient = jasmine.createSpyObj('AnalysisAiClient', ['summary', 'risks', 'nextAction']);
+    duplicates = jasmine.createSpyObj('DuplicateCheckService', ['check']);
+    duplicates.check.and.returnValue(
+      of({
+        isDuplicateFlag: false,
+        possibleDuplicate: false,
+        matchedLeadIds: [],
+        sourceRefs: [],
+      }),
+    );
     const snapshot = jasmine.createSpyObj('SnapshotService', ['compute']);
     snapshot.compute.and.returnValue({
       status: 'New',
@@ -102,6 +113,7 @@ describe('AnalysisFacadeService', () => {
         { provide: RisksGapsService, useValue: risks },
         { provide: NextActionService, useValue: next },
         { provide: AnalysisAiClient, useValue: aiClient },
+        { provide: DuplicateCheckService, useValue: duplicates },
       ],
     });
     facade = TestBed.inject(AnalysisFacadeService);
@@ -188,13 +200,87 @@ describe('AnalysisFacadeService', () => {
     facade.load('L1').subscribe();
 
     expect(aiClient.summary).toHaveBeenCalledWith({ leadId: 'L1', lead });
-    expect(aiClient.risks).toHaveBeenCalledWith({ leadId: 'L1', lead });
+    expect(aiClient.risks).toHaveBeenCalledWith(
+      jasmine.objectContaining({ leadId: 'L1', lead }),
+    );
     expect(aiClient.nextAction).toHaveBeenCalledWith({ leadId: 'L1', lead });
   });
 
   it('sends a retrieved empty activity list when the activity fetch succeeded', () => {
     facade.load('L1').subscribe();
     expect(aiClient.summary).toHaveBeenCalledWith({ leadId: 'L1', lead, activities: [] });
+  });
+
+  it('passes computed duplicate facts to the AI risks route (DEF-007 / R17.AC4)', () => {
+    duplicates.check.and.returnValue(
+      of({
+        isDuplicateFlag: false,
+        possibleDuplicate: true,
+        matchedLeadIds: ['L2'],
+        sourceRefs: ['email', 'phone'],
+      }),
+    );
+
+    facade.load('L1').subscribe();
+
+    expect(duplicates.check).toHaveBeenCalledWith(lead);
+    expect(aiClient.risks).toHaveBeenCalledWith({
+      leadId: 'L1',
+      lead,
+      activities: [],
+      options: {
+        computedHints: {
+          isDuplicateFlag: false,
+          possibleDuplicate: true,
+          matchedLeadIds: ['L2'],
+          duplicateSourceFields: ['email', 'phone'],
+          missingFields: ['Phone'],
+          missingFieldKeys: ['phone'],
+        },
+      },
+    });
+    const risksBody = aiClient.risks.calls.mostRecent().args[0] as {
+      lead: { email?: string; phone?: string };
+    };
+    expect(risksBody.lead.email).toBeUndefined();
+    expect(risksBody.lead.phone).toBeUndefined();
+  });
+
+  it('passes missing-field names to the AI risks route (DEF-012 / R17.AC1)', () => {
+    const snapshot = TestBed.inject(SnapshotService) as jasmine.SpyObj<SnapshotService>;
+    snapshot.compute.and.returnValue({
+      status: 'New',
+      source: '',
+      owner: '',
+      ownerMissing: true,
+      leadAgeDays: 1,
+      completenessPercent: 20,
+      missingFields: ['Email', 'Rating'],
+      fields: [
+        { label: 'Email', present: false, keys: ['email'] },
+        { label: 'Enquiry Source', present: true, keys: ['enquiry_source', 'lead_source'] },
+        { label: 'Rating', present: false, keys: ['rating'] },
+        { label: 'Company Name', present: true, keys: ['company'] },
+        { label: 'Status', present: true, keys: ['lead_status'] },
+      ],
+    });
+
+    facade.load('L1').subscribe();
+
+    expect(aiClient.risks).toHaveBeenCalledWith(
+      jasmine.objectContaining({
+        options: {
+          computedHints: jasmine.objectContaining({
+            missingFields: ['Email', 'Rating', 'Phone'],
+            missingFieldKeys: ['email', 'rating', 'phone'],
+          }),
+        },
+      }),
+    );
+    const risksBody = aiClient.risks.calls.mostRecent().args[0] as unknown as {
+      options: { computedHints: Record<string, unknown> };
+    };
+    expect(JSON.stringify(risksBody.options.computedHints)).not.toContain('@');
   });
 
   it('refreshes when cache is stale (NFR2 / T21)', () => {

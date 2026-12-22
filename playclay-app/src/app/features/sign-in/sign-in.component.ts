@@ -11,7 +11,7 @@ import { PlayClayApiError } from '../../core/errors/playclay-api.error';
   template: `
     <div class="split">
       <section class="brand-pane" aria-label="PlayClay">
-        <a class="pc-brand top-brand" href="/" (click)="$event.preventDefault()">
+        <a class="pc-brand top-brand" href="/" aria-label="PlayClay" (click)="$event.preventDefault()">
           <img src="assets/playclay-mark.svg" alt="" width="32" height="32" />
           <span class="wordmark">PlayClay</span>
         </a>
@@ -41,11 +41,15 @@ import { PlayClayApiError } from '../../core/errors/playclay-api.error';
                 type="text"
                 formControlName="userName"
                 autocomplete="username"
+                maxlength="128"
                 placeholder="Enter user name"
               />
             </label>
-            @if (form.controls.userName.touched && form.controls.userName.invalid) {
+            @if (form.controls.userName.touched && form.controls.userName.hasError('required')) {
               <p class="field-error" role="alert">User name is required</p>
+            }
+            @if (form.controls.userName.touched && form.controls.userName.hasError('maxlength')) {
+              <p class="field-error" role="alert">User name is too long</p>
             }
 
             <label>
@@ -55,11 +59,15 @@ import { PlayClayApiError } from '../../core/errors/playclay-api.error';
                 type="password"
                 formControlName="password"
                 autocomplete="current-password"
+                maxlength="128"
                 placeholder="Enter password"
               />
             </label>
-            @if (form.controls.password.touched && form.controls.password.invalid) {
+            @if (form.controls.password.touched && form.controls.password.hasError('required')) {
               <p class="field-error" role="alert">Password is required</p>
+            }
+            @if (form.controls.password.touched && form.controls.password.hasError('maxlength')) {
+              <p class="field-error" role="alert">Password is too long</p>
             }
 
             @if (errorMessage()) {
@@ -69,7 +77,7 @@ import { PlayClayApiError } from '../../core/errors/playclay-api.error';
             <button
               type="submit"
               class="pc-btn pc-btn-primary submit"
-              [disabled]="submitting() || form.invalid"
+              [disabled]="submitting()"
             >
               {{ submitting() ? 'Signing in…' : 'Sign in' }}
             </button>
@@ -249,8 +257,8 @@ export class SignInComponent {
   readonly errorMessage = signal<string | null>(null);
 
   readonly form = this.fb.nonNullable.group({
-    userName: ['', Validators.required],
-    password: ['', Validators.required],
+    userName: ['', [Validators.required, Validators.maxLength(128)]],
+    password: ['', [Validators.required, Validators.maxLength(128)]],
   });
 
   constructor() {

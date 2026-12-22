@@ -133,7 +133,7 @@ import { SectionCardComponent } from './sections/section-card.component';
               </table>
               <h3 class="mini">Timeline</h3>
               <ul class="timeline">
-                @for (entry of act.timeline.slice(0, 8); track entry.key) {
+                @for (entry of act.timeline; track entry.key) {
                   <li>
                     <span>{{ entry.dateLabel }}</span>
                     <div>
@@ -162,7 +162,7 @@ import { SectionCardComponent } from './sections/section-card.component';
                     <p>{{ s.text }}</p>
                     <div class="chips">
                       @for (ref of s.sourceRefs; track ref) {
-                        <span class="chip">Lead field</span>
+                        <span class="chip">{{ ref }}</span>
                       }
                     </div>
                   </li>
@@ -186,8 +186,12 @@ import { SectionCardComponent } from './sections/section-card.component';
                   <li class="risk-row">
                     <div>
                       <p><strong>Risk:</strong> {{ risk.text }}</p>
+                      <div class="chips">
+                        @for (ref of risk.sourceRefs; track ref) {
+                          <span class="chip risk">{{ ref }}</span>
+                        }
+                      </div>
                     </div>
-                    <span class="chip risk">Risk</span>
                   </li>
                 }
               </ul>
@@ -209,6 +213,13 @@ import { SectionCardComponent } from './sections/section-card.component';
               <p class="nba-reason">
                 <strong>Reason:</strong> {{ nextAction()!.reason?.text }}
               </p>
+              @if (nextAction()!.reason?.sourceRefs?.length) {
+                <div class="chips">
+                  @for (ref of nextAction()!.reason!.sourceRefs; track ref) {
+                    <span class="chip">{{ ref }}</span>
+                  }
+                </div>
+              }
               @if (decision()) {
                 <p class="ok">
                   Recorded {{ decision()!.decision }} at

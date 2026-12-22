@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { withRequestTimeout } from '../../../core/http/request-timeout';
 import { PlayClayActivity } from '../../../core/models/activity.model';
 import { PlayClayLead } from '../../../core/models/lead.model';
 import {
@@ -46,11 +47,13 @@ export class AnalysisAiClient {
   }
 
   previewInput(body: AnalysisAiRequest): Observable<{ status: string; input: unknown }> {
-    return this.http.post<{ status: string; input: unknown }>(
-      `${this.base}/v1/analysis/preview-input`,
-      body,
-      { withCredentials: true },
-    );
+    return this.http
+      .post<{ status: string; input: unknown }>(
+        `${this.base}/v1/analysis/preview-input`,
+        body,
+        { withCredentials: true },
+      )
+      .pipe(withRequestTimeout());
   }
 
   summary(body: AnalysisAiRequest): Observable<AiSectionOutcome<AiSummaryResult>> {
@@ -67,9 +70,11 @@ export class AnalysisAiClient {
 
   /** @deprecated use summary/risks/nextAction */
   invokeSection(section: AnalysisAiSection, body: AnalysisAiRequest): Observable<unknown> {
-    return this.http.post(`${this.base}/v1/analysis/${section}`, body, {
-      withCredentials: true,
-    });
+    return this.http
+      .post(`${this.base}/v1/analysis/${section}`, body, {
+        withCredentials: true,
+      })
+      .pipe(withRequestTimeout());
   }
 
   private postSection<T>(
@@ -81,6 +86,7 @@ export class AnalysisAiClient {
         withCredentials: true,
       })
       .pipe(
+        withRequestTimeout(),
         map((res) => {
           if (res.status === 'ok' && 'data' in res) {
             return { status: 'ok' as const, data: res.data };

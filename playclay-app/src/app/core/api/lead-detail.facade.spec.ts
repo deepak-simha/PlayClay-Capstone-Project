@@ -14,7 +14,7 @@ describe('LeadDetailFacade', () => {
 
   beforeEach(() => {
     leadsApi = jasmine.createSpyObj('LeadApiService', ['getById']);
-    activitiesApi = jasmine.createSpyObj('ActivityApiService', ['list']);
+    activitiesApi = jasmine.createSpyObj('ActivityApiService', ['listAll']);
     auth = jasmine.createSpyObj('AuthService', ['isSignedIn']);
     auth.isSignedIn.and.returnValue(true);
 
@@ -38,7 +38,7 @@ describe('LeadDetailFacade', () => {
         lead_status: 'New',
       }),
     );
-    activitiesApi.list.and.returnValue(
+    activitiesApi.listAll.and.returnValue(
       of({
         activities: [{ _id: 'a1', activity_type: 'Call', description: 'Connect next week' }],
         total: 1,
@@ -49,7 +49,7 @@ describe('LeadDetailFacade', () => {
     facade.load('6b215a4a01d08a0002fa377e').subscribe((r) => (result = r));
 
     expect(leadsApi.getById).toHaveBeenCalledWith('6b215a4a01d08a0002fa377e');
-    expect(activitiesApi.list).toHaveBeenCalledWith('6b215a4a01d08a0002fa377e');
+    expect(activitiesApi.listAll).toHaveBeenCalledWith('6b215a4a01d08a0002fa377e');
     expect(result).toEqual(
       jasmine.objectContaining({
         lead: jasmine.objectContaining({ lead_name: 'Sam Draft' }),
@@ -61,7 +61,7 @@ describe('LeadDetailFacade', () => {
 
   it('keeps lead when activities fail (R8.AC3)', () => {
     leadsApi.getById.and.returnValue(of({ _id: 'L1', lead_name: 'Sam Draft' }));
-    activitiesApi.list.and.returnValue(
+    activitiesApi.listAll.and.returnValue(
       throwError(() => new PlayClayApiError('Activities unavailable')),
     );
 

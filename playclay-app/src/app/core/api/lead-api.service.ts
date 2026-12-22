@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { PlayClayErrorMapper } from '../errors/playclay-error.mapper';
+import { withRequestTimeout } from '../http/request-timeout';
 import { PlayClayEnvelope } from '../models/playclay-envelope';
 import { PlayClayLead } from '../models/lead.model';
 
@@ -32,6 +33,7 @@ export class LeadApiService {
         withCredentials: true,
       })
       .pipe(
+        withRequestTimeout(),
         map((envelope) => {
           PlayClayErrorMapper.assertSuccess(envelope);
           return {
@@ -49,6 +51,7 @@ export class LeadApiService {
         withCredentials: true,
       })
       .pipe(
+        withRequestTimeout(),
         map((envelope) => {
           PlayClayErrorMapper.assertSuccess(envelope);
           const lead = envelope.records?.[0];

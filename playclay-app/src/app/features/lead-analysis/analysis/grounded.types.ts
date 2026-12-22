@@ -36,5 +36,4 @@ export interface NextActionDecision {
   decision: 'accept' | 'dismiss';
   suggestedActionId: string;
   decidedAt: string;
-  userName: string;
 }

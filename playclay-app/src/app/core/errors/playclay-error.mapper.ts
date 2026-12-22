@@ -19,6 +19,9 @@ export class PlayClayErrorMapper {
     if (error instanceof PlayClayApiError) {
       return error;
     }
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return new PlayClayApiError(fallback);
+    }
     if (error instanceof HttpErrorResponse) {
       const body = error.error as
         | (PlayClayEnvelope & { message?: string })

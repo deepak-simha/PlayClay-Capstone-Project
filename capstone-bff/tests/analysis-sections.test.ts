@@ -111,6 +111,86 @@ describe('analysis section routes', () => {
     expect(userPrompt).toContain('duplicateCount');
   });
 
+  it('keeps a possible-duplicate risk cited to email and phone field names (DEF-007)', async () => {
+    mockConverse.mockResolvedValue({
+      modelId: 'test',
+      text: JSON.stringify({
+        noneFound: false,
+        risks: [
+          {
+            id: 'possible-duplicate',
+            text: 'Possible duplicate of another organisation lead.',
+            sourceRefs: ['email', 'phone'],
+          },
+        ],
+      }),
+    });
+
+    const agent = await signedIn(app);
+    const res = await agent.post('/v1/analysis/risks').send({
+      leadId: 'L1',
+      lead: {
+        lead_name: 'Sam',
+        lead_status: 'New',
+        email: 'sam@example.com',
+        phone: '555-0100',
+      },
+      activities: [],
+      options: {
+        computedHints: {
+          isDuplicateFlag: false,
+          possibleDuplicate: true,
+          matchedLeadIds: ['L2'],
+          duplicateSourceFields: ['email', 'phone'],
+        },
+      },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.risks[0].sourceRefs).toEqual(['email', 'phone']);
+    const userPrompt = mockConverse.mock.calls[0][1] as string;
+    expect(userPrompt).toContain('matchedLeadIds');
+    expect(userPrompt).toContain('L2');
+    expect(userPrompt).not.toContain('sam@example.com');
+    expect(userPrompt).not.toContain('555-0100');
+  });
+
+  it('keeps a missing-email risk cited to the Email field name (DEF-012)', async () => {
+    mockConverse.mockResolvedValue({
+      modelId: 'test',
+      text: JSON.stringify({
+        noneFound: false,
+        risks: [
+          {
+            id: 'missing-email',
+            text: 'Email is missing on this lead.',
+            sourceRefs: ['Email', 'email'],
+          },
+        ],
+      }),
+    });
+
+    const agent = await signedIn(app);
+    const res = await agent.post('/v1/analysis/risks').send({
+      leadId: 'L1',
+      lead: { lead_name: 'Sam', lead_status: 'New', email: '', phone: '555-0100' },
+      activities: [],
+      options: {
+        computedHints: {
+          missingFields: ['Email'],
+          missingFieldKeys: ['email'],
+        },
+      },
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.risks[0].sourceRefs).toEqual(['Email', 'email']);
+    const userPrompt = mockConverse.mock.calls[0][1] as string;
+    expect(userPrompt).toContain('missingFields');
+    expect(userPrompt).toContain('Email');
+    expect(userPrompt).not.toContain('555-0100');
+  });
+
   it('rejects unknown actionId from model as unavailable', async () => {
     mockConverse.mockResolvedValue({
       modelId: 'test',

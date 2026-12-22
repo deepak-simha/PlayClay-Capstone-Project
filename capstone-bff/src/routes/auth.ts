@@ -17,6 +17,14 @@ authRouter.post('/v1/auth/login', async (req, res) => {
     return;
   }
 
+  if (userName.length > 128 || password.length > 128) {
+    res.status(400).json({
+      status: 'error',
+      message: userName.length > 128 ? 'User name is too long' : 'Password is too long',
+    });
+    return;
+  }
+
   try {
     const result = await loginToPlayClay(userName, password, isEncrypted);
     req.session.playclay = {

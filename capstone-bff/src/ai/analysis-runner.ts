@@ -64,6 +64,8 @@ export async function runAnalysisSection(
     for (const key of collectSourceKeys(safeExtras)) {
       allowedKeys.add(key);
     }
+    // Field names cited by the duplicate check (values stay deny-listed).
+    addComputedCitationKeys(safeExtras, allowedKeys);
   }
 
   const system = loadSystemPrompt(section);
@@ -92,4 +94,35 @@ export async function runAnalysisSection(
 
   console.error(`[capstone-bff] ${section} analysis failed:`, lastError);
   return { status: 'unavailable', message: AI_UNAVAILABLE_MESSAGE };
+}
+
+const CITABLE_DUPLICATE_FIELDS = new Set(['email', 'phone', 'is_duplicate']);
+
+function addComputedCitationKeys(
+  extras: Record<string, unknown>,
+  allowedKeys: Set<string>,
+): void {
+  const hints = extras['computedHints'];
+  if (!hints || typeof hints !== 'object' || Array.isArray(hints)) {
+    return;
+  }
+  const fields = (hints as Record<string, unknown>)['duplicateSourceFields'];
+  if (Array.isArray(fields)) {
+    for (const field of fields) {
+      if (typeof field === 'string' && CITABLE_DUPLICATE_FIELDS.has(field)) {
+        allowedKeys.add(field);
+      }
+    }
+  }
+  for (const key of ['missingFields', 'missingFieldKeys'] as const) {
+    const fields = (hints as Record<string, unknown>)[key];
+    if (!Array.isArray(fields)) {
+      continue;
+    }
+    for (const field of fields) {
+      if (typeof field === 'string' && field.trim()) {
+        allowedKeys.add(field.trim());
+      }
+    }
+  }
 }

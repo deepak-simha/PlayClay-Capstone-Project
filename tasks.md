@@ -52,7 +52,7 @@ SPA → Capstone BFF → PlayClay
 | Browser→PlayClay CORS | **Not required** (Q16 superseded); SPA CORS only to BFF |
 | Bedrock model/region | Global Haiku 5.5, `us-east-1` (Q14 resolved) |
 
-**Still open (`design.md` §14):** **Q9** (NFR6/NFR7), **Q18** (BFF staging host — **undecided; no BFF CD**), **Q19** (cross-site cookies Pages→BFF; blocked on Q18). **R1** watch: PlayClay contract drift. Cancelled: Q15–Q17. Bedrock IAM for local BFF: **resolved** (ops).
+**Still open (`design.md` §14):** **Q18** (BFF staging host — **undecided; no BFF CD**), **Q19** (cross-site cookies Pages→BFF; blocked on Q18). **Q9** resolved 2026-12-22 (NFR6/NFR7). **R1** watch: PlayClay contract drift. Cancelled: Q15–Q17. Bedrock IAM for local BFF: **resolved** (ops).
 
 **Principles DoD:** P6 grounded; P7 AI only three sections; P9 rep owns next step; P11/P13 BFF + HttpOnly; P16 validate; P19 no secrets in git.
 
@@ -342,6 +342,7 @@ Status values: `Not started` · `In progress` · `In review` · `Done` · `Block
 
 **Tests to add:**
 - [ ] R12.AC1, R12.AC2, R12.AC3
+- [ ] Lead age uses UTC calendar days (Q-B4)
 - [ ] Completeness denominator uses exactly the five Q2 fields
 - [ ] No LLM in snapshot path (NFR10)
 
@@ -359,10 +360,10 @@ Status values: `Not started` · `In progress` · `In review` · `Done` · `Block
 | Estimated size | M |
 | Branch | `feature/T12-fit` |
 
-**Objective:** Versioned ICP scoring from approved R13 table; company size / country → "Not available" (R13.AC3).
+**Objective:** Versioned ICP scoring from approved R13 table; whole-value match; unknown filled values → No match; bands Strong / Moderate / Weak fit; company size / country → "Not available" (R13.AC3).
 
 **Tests to add:**
-- [ ] R13.AC1, R13.AC2, R13.AC3
+- [ ] R13.AC1, R13.AC2, R13.AC3, R13.AC4, R13.AC5, R13.AC6
 - [ ] Deterministic score for fixed fixture (example in requirements)
 
 **Definition of done:** §2 Standard definition of done.
@@ -379,10 +380,10 @@ Status values: `Not started` · `In progress` · `In review` · `Done` · `Block
 | Estimated size | M |
 | Branch | `feature/T13-activity-section` |
 
-**Objective:** Timeline + 30/60/90-day channel trends in code; "No activity yet" when empty (P3).
+**Objective:** Timeline + cumulative 30/60/90-day channel trends in UTC calendar days; "No activity yet" when empty (P3).
 
 **Tests to add:**
-- [ ] R14.AC1, R14.AC2
+- [ ] R14.AC1, R14.AC2, R14.AC3
 - [ ] R15.AC1, R15.AC2
 - [ ] No LLM in activity analysis path (NFR10)
 
@@ -495,7 +496,7 @@ Status values: `Not started` · `In progress` · `In review` · `Done` · `Block
 **Tests to add:**
 - [ ] R17.AC1, R17.AC2, R17.AC3
 - [ ] R17.AC4, R17.AC5
-- [ ] Stall threshold = 7 days from `analysis-defaults.json`
+- [ ] Stall threshold = 7 UTC calendar days from `analysis-defaults.json` (Q-B4)
 
 **Definition of done:** §2 Standard definition of done.
 
@@ -511,12 +512,12 @@ Status values: `Not started` · `In progress` · `In review` · `Done` · `Block
 | Estimated size | M |
 | Branch | `feature/T19-next-action` |
 
-**Objective:** One suggestion from Q4 list; accept/dismiss stores **exactly** `{ leadId, decision, suggestedActionId, decidedAt, userName }` (§5.4); overwrite per lead; not sent to PlayClay (R9).
+**Objective:** One suggestion from Q4 list; accept/dismiss stores **exactly** `{ leadId, decision, suggestedActionId, decidedAt }` (§5.4); overwrite per lead; not sent to PlayClay (R9).
 
 **Tests to add:**
 - [ ] R18.AC1, R18.AC2
 - [ ] R19.AC1, R19.AC2, R19.AC3
-- [ ] Stored JSON includes all five Q7 fields only (no reason/model version)
+- [ ] Stored JSON includes all four Q7 fields only (no `userName`, reason, or model version)
 
 **Definition of done:** §2 Standard definition of done.
 

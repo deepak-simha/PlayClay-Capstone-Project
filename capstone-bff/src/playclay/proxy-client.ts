@@ -33,6 +33,7 @@ export async function proxyPlayClayGet<T>(
         authorization: cognitoToken,
         accept: 'application/json',
       },
+      signal: AbortSignal.timeout(config.playclay.timeoutMs),
     });
   } catch {
     throw new PlayClayApiError('PlayClay API is unreachable', undefined, 503);

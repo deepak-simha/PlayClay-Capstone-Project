@@ -35,7 +35,9 @@ describe('LeadsComponent', () => {
   it('lists leads with mapped fields (R5.AC1)', () => {
     fixture.detectChanges();
     const base = environment.bffBaseUrl.replace(/\/$/, '');
-    const req = httpMock.expectOne((r) => r.url === `${base}/v1/leads`);
+    const req = httpMock.expectOne(
+      (r) => r.url === `${base}/v1/leads` && r.params.get('limit') === '30',
+    );
     req.flush({
       statusCode: 1000,
       statusDescription: 'Success',
