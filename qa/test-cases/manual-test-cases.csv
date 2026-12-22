@@ -1,0 +1,452 @@
+Manual TC ID,Master TC Ref,Module,Test Type,Priority,Requirement,User Story,Test Scenario,Preconditions,Test Steps,Expected Result,Test Data,Tools / Environment,Actual Result,Status,Executed By,Execution Date,Comments
+MT-001,TC-001,Authentication & Session,Functional,High,R1.AC1,US-01,Valid sign-in redirects to the Leads page,Sign-in page displayed; valid PlayClay staging credentials available,"1. Open the app URL (Angular SPA on localhost:4200)
+2. Enter username: <QA_USER>
+3. Enter password: <QA_PASSWORD>
+4. Click Sign In
+5. Confirm the browser URL after redirect","- Sign-in succeeds without any error message
+- Browser redirects to the Leads page (/leads)
+- Leads list loads via BFF GET /v1/leads
+- User menu shows the signed-in user",userName: <QA_USER>; password: <QA_PASSWORD>,Staging environment; valid test account,,Not Run,,,Primary positive path; execution smoke test
+MT-002,TC-002 / TC-004,Authentication & Session,Negative,High,R1.AC2,US-01,Required-field validation on the sign-in form,Sign-in page displayed,"1. Leave username empty and enter a valid password; click Sign In
+2. Note the validation message
+3. Clear the message, leave both fields empty; click Sign In again
+4. Note the validation messages","- Username empty: 'Username is required' shown before any API call
+- Both fields empty: both required-field messages shown together
+- User stays on the sign-in page in every case
+- Network tab shows no request to /v1/auth/login",userName: (empty); password: <QA_PASSWORD> then (empty),Browser DevTools (Network tab),,Not Run,,,Client-side validation only; no BFF round-trip
+MT-003,TC-005 / TC-006,Authentication & Session,Negative,High,R2.AC1,US-01,Invalid credentials show the PlayClay error text,Sign-in page displayed,"1. Enter username: <QA_WRONG_USER> with password: <QA_PASSWORD>; click Sign In
+2. Note the error message shown
+3. Enter username: <QA_USER> with password: <QA_WRONG_PASSWORD>; click Sign In
+4. Note the error message shown","- Both attempts fail and the user remains on the sign-in page
+- Error message displays the PlayClay statusDescription (Q5 wording)
+- No partial lead data or Leads page appears",One wrong-username attempt and one wrong-password attempt,Staging environment,,Not Run,,,"Error copy must come from PlayClay, not a generic message"
+MT-004,TC-014,Authentication & Session,Functional,High,R4.AC1,US-02,Sign out clears the session cleanly,User signed in on any page,"1. Open the user menu
+2. Click Sign Out
+3. Confirm the page shown
+4. Open DevTools > Application > Cookies","- BFF POST /v1/auth/logout is called (Network tab)
+- Sign-in page is displayed
+- HttpOnly session cookie is removed from the browser
+- Reloading the page does not restore the authenticated view",Any authenticated session,Browser DevTools (Network + Application tabs),,Not Run,,,Logout path R4
+MT-005,TC-015,Authentication & Session,Edge,Medium,R4.AC2,US-02,Back button after sign-out shows no lead data,User has just signed out,"1. Sign out (see MT-004)
+2. Click the browser Back button once
+3. Observe the page content","- Sign-in page (or sign-in route) is shown; no cached authenticated view renders
+- No lead names, activity data, or analysis content appears
+- Session remains cleared (a further reload returns to sign-in)",Recently signed-out session,Any modern browser,,Not Run,,,History/back-button safety
+MT-006,TC-009 / TC-011,Authentication & Session,Edge,High,R3,US-02,Expired or missing session redirects to sign-in,User signed in once; session allowed to expire (or cookies cleared),"1. Sign in, then clear browser cookies (or wait for session expiry)
+2. Navigate directly to /leads
+3. Navigate directly to /leads/123
+4. Navigate directly to /leads/123/analysis","- Each protected route redirects to the sign-in page (AuthGuard active)
+- No lead, activity, or analysis data is rendered on any attempt
+- BFF returns 401 and the SPA handles it without a blank screen or console crash",leadId: 123; expired/cleared session,Browser address bar; DevTools console,,Not Run,,,Covers direct-URL access on all three routes
+MT-007,TC-017,Leads Page,Functional,High,R5.AC1,US-03,Leads table shows every mapped column,User signed in; org contains leads with varied field coverage,"1. Sign in successfully
+2. Navigate to the Leads page
+3. Inspect the columns of the leads table","- Each row shows: Name, Company, Email, Phone (when provided), Status, Source (Enquiry Source), Owner, Created date
+- Values match the PlayClay Lead Information API data returned via BFF
+- Row order and total count match the API response",Org with several leads including full and partial records,Staging environment,,Not Run,,,Field mapping per design.md section 6.2.2
+MT-008,TC-133 / TC-134,Leads Page,UI-Visual,High,R5.AC3,US-03,"Leads page chrome, count badge and filters match the mockup",User signed in; org contains exactly 42 leads,"1. Sign in successfully
+2. Navigate to the Leads page
+3. Compare the page against LeadList (1).png
+4. Inspect the name and company filter controls","- 'List of Leads' heading is displayed
+- Count badge shows 42
+- Filter inputs for lead name ('Enter the Name') and company ('Enter the Company') are present
+- Layout matches the LeadList (1).png mockup",orgId with total: 42 leads,LeadList (1).png mockup; staging environment,,Not Run,,,Mockup conformance per design.md section 6.3.1
+MT-009,TC-135,Leads Page,UI-Visual,Medium,R5.AC3,US-03,Phone column appears only when the API provides a phone,User signed in; org contains leads with and without phone numbers,"1. Sign in successfully
+2. Navigate to the Leads page
+3. Compare rows that have phone data with rows that do not","- Rows whose API record includes phone display the phone value
+- Rows without phone show a blank or 'Not available' cell rather than a fake value
+- Phone formatting matches the normalized display in design.md section 6.2.2",Leads with phone: '555-1234' and without phone,Staging environment,,Not Run,,,Optional-field rendering
+MT-010,TC-026 / TC-136,Leads Page,Functional,Medium,R5,US-03,Pagination behaves with more than 30 leads,User signed in; org contains more than 30 leads (e.g. 60),"1. Sign in successfully
+2. Navigate to the Leads page
+3. Count the rows on the first page
+4. Use the Next control
+5. Use the Previous control
+6. Check the request query parameters in the Network tab","- First page shows at most 30 rows (PlayClay API page size)
+- Pagination controls are visible and navigable in both directions
+- Total count badge reflects the full lead total
+- BFF requests use offset/limit parameters against /v1/leads",Org with total: 60 leads; limit: 30,Browser DevTools (Network tab),,Not Run,,,Covers large-list behaviour (1000+ leads also acceptable)
+MT-011,TC-018 / TC-020,Leads Page,Edge,Medium,R5.AC2,US-03,Missing lead fields render as 'Not available',"User signed in; org contains a lead with empty name, email and owner","1. Sign in successfully
+2. Navigate to the Leads page
+3. Locate the incomplete lead row
+4. Inspect each affected cell","- The lead still appears in the list
+- Empty fields render blank or 'Not available'
+- Populated fields render normally
+- No invented or placeholder values are shown","Lead missing lead_name, email and owner",Staging environment,,Not Run,,,Missing-data honesty rule
+MT-012,TC-023,Leads Page,Edge,Medium,R7.AC1,US-03,Empty org shows the no-leads empty state,User signed in; org returns zero leads,"1. Sign in successfully
+2. Open the Leads page for the empty org","- Empty state message 'There are no leads to show' is displayed
+- No lead rows are rendered
+- No error state or red banner is shown",orgId with total: 0 leads,Staging environment with an empty test org,,Not Run,,,Empty vs error state distinction
+MT-013,TC-024,Leads Page,Negative,High,R7.AC2,US-03,"Leads API failure shows a clear error, not a broken table",User signed in; PlayClay Leads API forced to fail (staging fault or mock),"1. Sign in successfully
+2. Open the Leads page while the Leads API is failing
+3. Observe the page content","- Error message displays the API statusDescription (Q5) or 'Leads could not be loaded'
+- No partial or stale lead rows are rendered
+- The page chrome and navigation remain usable",Leads API: statusCode 1500 / statusDescription 'Internal server error',Fault-injected staging or mocked BFF route,,Not Run,,,Downstream failure handling
+MT-014,TC-137 / TC-148 / TC-033,Leads Page,UI-Visual,High,R9.AC1,US-03,Leads page contains no write controls,User signed in on the Leads page,"1. Sign in successfully
+2. Navigate to the Leads page
+3. Compare the page against the LeadList mockup
+4. Look for any write affordances","- No 'Create Lead' button
+- No 'Upload Leads' button
+- No per-row Actions (vertical-overflow) menus
+- No bulk selection checkboxes
+- Mockup write controls are omitted exactly as required by R9",Any leads org,LeadList (1).png mockup,,Not Run,,,Read-only application validation
+MT-015,TC-021,Leads Page,Functional,High,R6.AC1,US-04,Selecting a lead opens its Lead Details page,User on the Leads page with 'John Doe' listed,"1. Navigate to the Leads page
+2. Click the lead name 'John Doe'
+3. Confirm the URL and the data shown","- Browser navigates to /leads/{leadId} of that lead
+- Lead Details page opens for John Doe with his data only
+- No data from other leads appears",leadId: lead-001; lead_name: John Doe,Staging environment,,Not Run,,,Primary navigation path
+MT-016,TC-022,Leads Page,Edge,Medium,R6.AC2,US-04,Clicking a lead deleted after list load shows a clear failure,Leads page loaded; target lead then deleted in PlayClay staging,"1. Navigate to the Leads page
+2. Delete the target lead in PlayClay (do not refresh the list)
+3. Click the deleted lead's row
+4. Observe the result","- BFF GET /v1/leads/:id fails (404 / not found)
+- A clear 'Lead could not be loaded' style message is shown
+- No other lead's data is displayed",leadId of a deleted lead,PlayClay staging admin access,,Not Run,,,Stale-list race handling
+MT-017,TC-029 / TC-143,Lead Details,UI-Visual,High,R8.AC1 / R8.AC4,US-05,Lead Details layout matches the mockup end to end,User signed in; lead-001 exists with full data and activities,"1. Sign in successfully
+2. Navigate to /leads/{leadId} for the prepared lead
+3. Compare every region against LeadDetails (1).png","- Breadcrumbs read 'Leads > {lead name}'
+- Header shows name, status, company and owner
+- Status path highlights the current stage
+- Summary tiles render per design.md section 6.3.2
+- About section lists all fields
+- Timeline lists activities grouped by date
+- Write controls (Edit / Convert / Log activity / New quote) are absent per R9",leadId: lead-001 (complete record with activities),LeadDetails (1).png mockup; design.md section 6.3.2,,Not Run,,,Master visual check for this page
+MT-018,TC-144,Lead Details,UI-Visual,High,R8.AC4,US-05,Status path shows all stages with the current one highlighted,User on Lead Details for a lead whose status is Working,"1. Sign in successfully
+2. Navigate to /leads/{leadId} for the prepared lead
+3. Inspect the status path component","- Horizontal path shows the stages New, Open, Working, Converted, Not-Converted
+- 'Working' is highlighted as the current stage
+- Chevron strip styling matches the mockup",Lead with lead_status: Working,LeadDetails mockup,,Not Run,,,Stage display only; no stage changes possible (read-only)
+MT-019,TC-145,Lead Details,UI-Visual,High,R8.AC4,US-05,Summary tiles show the five expected metrics,User on Lead Details for a data-complete lead,"1. Sign in successfully
+2. Navigate to /leads/{leadId} for the prepared lead
+3. Read each summary tile and compare against API data","- Status badge renders with source subtitle
+- Days as lead tile shows the age and created date
+- Expected revenue tile shows the API value
+- Open activities count matches the Activities API data
+- Last activity tile shows activity type and relative date",leadId: lead-001 (complete),design.md section 6.3.2,,Not Run,,,"Tile values must trace to API fields, never inferred"
+MT-020,TC-146,Lead Details,UI-Visual,High,R8.AC4,US-05,About area and Timeline tab behave per mockup,User on Lead Details,"1. Sign in successfully
+2. Navigate to /leads/{leadId} for the prepared lead
+3. Inspect the About area
+4. Expand the About area
+5. Switch to the Timeline tab and inspect filters","- About area shows company and created date
+- Expanded About shows empty fields as read-only 'Not available' entries
+- Timeline lists activities grouped by date
+- Timeline filters All / Activities are present
+- No edit controls exist anywhere on the tab",leadId: lead-001,LeadDetails mockup,,Not Run,,,
+MT-021,TC-147,Lead Details,UI-Visual,Medium,R8.AC4,US-05,Next up panel shows the upcoming follow-up when one exists,Lead has a scheduled or most recent follow-up activity,"1. Sign in successfully
+2. Navigate to /leads/{leadId} for the prepared lead
+3. Inspect the right-column Next up panel","- Next up panel is displayed
+- It shows the next scheduled or most recent follow-up activity
+- Content comes from the Activities API
+- A clean empty state appears when there is no such activity",leadId with an upcoming activity,design.md section 6.3.2,,Not Run,,,
+MT-022,TC-030,Lead Details,Edge,Medium,R8.AC2,US-05,Lead with no activities shows the timeline empty state,Lead exists with fields but zero activities,"1. Sign in successfully
+2. Navigate to /leads/{leadId} for the prepared lead","- Lead fields render normally
+- Timeline shows 'There is no activity'
+- Next up panel shows its empty state
+- Other sections are unaffected",leadId with 0 activities,Staging environment,,Not Run,,,Partial-data page
+MT-023,TC-031,Lead Details,Negative,High,R8.AC3,US-05,Activities API failure does not break the rest of the page,Lead exists; Activities API forced to fail,"1. Sign in successfully
+2. Open Lead Details while the Activities API fails","- Lead fields render normally
+- Timeline shows the statusDescription (Q5) or an activities error message
+- The page load is not blocked by the activities failure
+- Other sections remain functional",leadId: lead-001; Activities API failure,Fault-injected staging or mocked route,,Not Run,,,Independent-section fault isolation (R21)
+MT-024,TC-035 / TC-036,Lead Details,Edge,Medium,R8,US-05,Minimal-data and long-text leads render without layout damage,One lead has only mandatory fields; another has 500-character company and notes values,"1. Sign in successfully
+2. Open Lead Details for the minimal lead
+3. Open Lead Details for the long-text lead
+4. Inspect layout and text wrapping","- Minimal lead: all sections render; missing fields show 'Not available'; no invented data
+- Long-text lead: long values wrap or scroll; no truncation bugs or broken layout
+- The page remains usable in both cases",Minimal-fields lead; lead with 500-character company and long notes,Staging environment,,Not Run,,,Layout robustness
+MT-025,TC-149,Lead Details,UI-Visual,High,R10.AC3,US-06,'Analyse lead' button is visible in the header action area,User on Lead Details,"1. Sign in successfully
+2. Navigate to /leads/{leadId} for the prepared lead
+3. Inspect the lead header action area","- 'Analyse lead' primary action button is visible
+- It sits in the header action area where the mockup shows Convert/Edit (omitted per R9)
+- Placement is prominent per design.md section 6.3.2",leadId: lead-001,design.md section 6.3.2,,Not Run,,,Entry point to the analysis page
+MT-026,TC-037,Lead Analysis Page,Functional,High,R10.AC1,US-06,'Analyse lead' navigates to the analysis page for that lead,User on Lead Details for lead 123,"1. Sign in successfully
+2. Open /leads/123
+3. Click 'Analyse lead'
+4. Confirm URL and page content","- Browser navigates to /leads/123/analysis
+- The analysis page loads with its six sections
+- Displayed data belongs to lead 123 only",leadId: 123,Staging environment,,Not Run,,,
+MT-027,TC-038,Lead Analysis Page,Negative,Medium,R10.AC2,US-06,Direct URL to a non-existent lead shows 'Lead not found',User signed in,"1. Sign in successfully
+2. Navigate directly to /leads/999999/analysis","- A clear 'Lead not found' message is displayed
+- No analysis sections are rendered
+- No unhandled error or blank screen",leadId: 999999 (non-existent),Browser address bar,,Not Run,,,
+MT-028,TC-039,Lead Analysis Page,UI-Visual,High,R11.AC1,US-07,All six analysis sections are present and titled correctly,User opens Lead Analysis for a valid lead,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. List the section headings top to bottom","- Sections appear in order with titles: Snapshot, Fit, Activity, AI summary, Risks and gaps, Next best action
+- All six sections are visible for a valid lead",leadId: valid lead,Staging environment,,Not Run,,,Section presence per R11
+MT-029,TC-040 / TC-041,Lead Analysis Page,Edge,Medium,R11.AC2 / R21.AC1,US-07 / US-10,Minimal-data lead keeps all six sections visible,Lead exists with only mandatory fields and zero activities,"1. Sign in successfully
+2. Navigate to the analysis page for the minimal lead","- All six sections remain present; none are hidden
+- Data-poor sections show their insufficient-data message
+- Sections with data render normally
+- Page layout stays intact",leadId with minimal fields and 0 activities,Staging environment,,Not Run,,,Graceful degradation; independent sections (R21)
+MT-030,TC-042,Lead Analysis Page,Negative,High,R21.AC2,US-10,One failing section does not block the other five,Lead exists; Activities API forced to fail,"1. Sign in successfully
+2. Open the analysis page while the Activities API fails","- The Activity section shows an error message
+- The other five sections render normally
+- Each section loads independently; partial functionality is preserved",leadId: lead-001; Activities API failure,Fault-injected staging or mocked route,,Not Run,,,Fault isolation per R21
+MT-031,TC-043 / TC-044,Lead Analysis Page,Functional,Medium,R20,US-07,Analysis metadata shows timestamp and ICP rules version,A cached analysis exists for the lead,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the analysis metadata area
+4. Regenerate the analysis after an ICP rules version bump (v1.0 to v2.0) with cache cleared","- Analysis date/time, ICP rules version (1.0) and cache timestamp are displayed
+- After the version bump, the page shows v2.0 and applies the new rules
+- The previous version is no longer displayed",leadId: lead-001; cached analysis; ICP rules v2.0 for the bump scenario,Staging environment,,Not Run,,,Version tracking per R20
+MT-032,TC-045 / TC-046,Snapshot,Functional,High,R12.AC1 / R12.AC2,US-07,Data completeness reflects the 5 training-default fields,One lead has all 5 completeness fields; another lacks email and rating,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Snapshot section for the complete lead
+4. Repeat for the lead missing email and rating","- Complete lead: completeness shows 100% and lists no missing fields
+- Incomplete lead: completeness shows 60% (3/5)
+- Incomplete lead lists the missing fields as 'Email Rating'
+- Status, source, owner and lead age render alongside completeness","Complete lead: email, enquiry_source, rating, company, lead_status; incomplete lead missing email and rating",Staging environment,,Not Run,,,5-field completeness set confirmed in Q2 / design.md section 5.1
+MT-033,TC-047,Snapshot,Edge,Medium,R12.AC3,US-07,Unassigned owner renders honestly,Lead has owner: [] (empty),"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead","- Owner displays 'Not available' or 'Missing'
+- No invented owner name appears
+- Remaining snapshot values render normally",Lead with owner: [],Staging environment,,Not Run,,,
+MT-034,TC-048 / TC-049 / TC-050,Snapshot,Functional,Medium,R12,US-07,Lead age renders correctly across young and old leads,"Leads exist created today, 45 days ago and 5 years ago","1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the lead age value for each prepared lead","- Lead created today shows '0 days' or 'Today'
+- 45-day-old lead shows '45 days'
+- 5-year-old lead shows the day count (e.g. 1825 days) or '5 years' without breaking layout",created_date: today; 45 days ago; 1825 days ago,Staging environment,,Not Run,,,Age derived from created_date deterministically (no AI)
+MT-035,TC-052 / TC-057,Fit,Functional,High,R13.AC1,US-07,Fit section renders full-match and zero-match extremes,One lead matches all ICP criteria; another matches none,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Fit section for the perfect-match lead
+4. Repeat for the no-match lead","- Perfect match: every ICP field shows 'Match' and the fit score is 100%
+- No match: every field shows 'No match', score is 0%, level reads 'Poor fit'
+- Scores are identical on repeated loads (deterministic)",Perfect lead: Manufacturing / CEO / Referral / Working / Hot; no-match lead: Non-profit / Intern / Cold call / Unqualified / Cold,Staging environment,,Not Run,,,ICP rules v1.0 per design.md section 5.1
+MT-036,TC-053,Fit,Functional,High,R13,US-07,Partial match shows per-field verdicts and the correct score,Lead is Manufacturing / Sales Manager / Webinar / Working / rating null,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read each Fit row and the score","- Industry shows 'Match'; buyer role and lead source show 'Partial'; status shows 'Match'; rating shows 'Missing'
+- Fit score is approximately 73.5% ((25+12.5+10+15)/85 per the R13 worked example)
+- Repeated reloads produce the same score",Lead per R13 worked example,Staging environment,,Not Run,,,Verify against the requirements example calculation
+MT-037,TC-054 / TC-060,Fit,Edge,Medium,R13.AC2,US-07,Missing ICP fields are flagged and excluded from scoring,One lead lacks Industry; another lacks all ICP fields,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Fit section for each lead","- Single missing field: flagged 'Missing' and excluded; score computed over the remaining fields
+- All fields missing: every field flagged 'Missing'; score shows N/A or 0% with a clear missing-data indication
+- No assumption is made about missing values",Lead with Industry null; lead with only lead_name and company,Staging environment,,Not Run,,,
+MT-038,TC-055 / TC-056,Fit,Edge,Medium,R13.AC3,US-07,Fields outside ICP v1.0 show 'Not available',Lead has no company size or country data (these are not ICP v1.0 criteria),"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Inspect the Fit section","- Company size and country are not treated as scoring criteria
+- Any such display reads 'Not available'
+- The five ICP v1.0 criteria (Industry 25%, Buyer role 25%, Lead source 20%, Status 15%, Rating 15%) are the only inputs",Lead without company size and country,Staging environment,,Not Run,,,Guards against scope creep in the fit rules
+MT-039,TC-118,Fit,UI-Visual,Medium,NFR10,US-07,Rules versions are visible for computed sections,User signed in; analysis page loaded,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Inspect Snapshot, Fit and Activity sections for version labels","- Version numbers are shown for snapshot rules, ICP rules (v1.0) and activity rules
+- Displayed versions match the deployed configuration",leadId: lead-001,Staging environment,,Not Run,,,Determinism/transparency per NFR10
+MT-040,TC-058 / TC-051,Fit,Functional,High,R13 / NFR10,US-07,Computed sections are deterministic and AI-free,Analysis page reachable for a stable lead,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Record Snapshot and Fit values
+4. Reload the page twice and re-read the values
+5. Watch the Network tab during the loads","- Snapshot and Fit values are byte-identical across reloads
+- No requests to any AI/Bedrock endpoint occur while viewing these sections
+- Calculation is deterministic browser-side JavaScript per NFR10",leadId: lead-001,Browser DevTools (Network tab),,Not Run,,,Covers Snapshot and Fit determinism in one pass
+MT-041,TC-061 / TC-066,Activity,Functional,High,R14.AC1,US-07,Activity counts are correct per channel and time window,"Lead has known activity counts across emails, calls, meetings and notes within 90 days","1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the 30/60/90-day counts for each channel
+4. Compare against the prepared activity fixture","- Timeline lists the activities present
+- Per-channel 30/60/90-day counts match the fixture exactly
+- Counts change only when the underlying window changes","Fixture: 10 emails, 5 calls, 3 meetings, 8 notes spread over 90 days; plus a lead with 5 emails only in the last 30 days",Staging environment with seeded activities,,Not Run,,,Deterministic aggregation (no AI)
+MT-042,TC-064 / TC-065,Activity,Edge,Medium,R15,US-07,Zero-activity and partial-channel states render correctly,One lead has zero activities; another has emails and calls but no meetings or notes,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Activity section for the zero-activity lead
+4. Repeat for the partial-channel lead","- Zero-activity lead: section shows 'No activity yet' and no counts
+- Partial-channel lead: emails and calls show counts; meetings and notes show 0
+- The partial-channel section does not show the overall 'No activity yet' message",Lead with 0 activities; lead with 5 emails and 3 calls only,Staging environment,,Not Run,,,
+MT-043,TC-067,Activity,Edge,Medium,R14,US-07,30/60-day window boundaries classify activities correctly,Lead has one email 29 days ago and one call 31 days ago,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the 30/60/90-day counts","- The day-29 email is counted in the 30-day window
+- The day-31 call is excluded from the 30-day window
+- The day-31 call is counted in the 60-day window",Activities at exactly 29 and 31 days ago,Staging environment with seeded activity dates,,Not Run,,,Boundary precision check
+MT-044,TC-069,Activity,Edge,Low,R14 / NFR1,US-07,High-volume activity list stays usable,Lead has 500+ activities across channels within 90 days,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Scroll the Activity section and note load time","- Activities are listed (or paginated) without loss
+- Per-channel counts remain accurate
+- Page interaction stays within the NFR1 response expectation (no freeze or crash)",Lead with 500+ mixed-channel activities,Staging environment,,Not Run,,,
+MT-045,TC-070 / TC-073,AI Summary,Functional,High,R16.AC1,US-08,AI summary is grounded and within the 120-word limit,"Lead has rich, fully populated data","1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the AI summary section
+4. Count the words of the displayed summary
+5. Cross-check each statement against the lead record","- Summary length is at most 120 words
+- Every statement is supported by a source field or record
+- Only facts present in the lead data are stated; nothing is inferred
+- Summary is generated via the BFF (browser never calls Bedrock directly)",leadId: lead-001 (complete record),Staging environment,,Not Run,,,Grounded generation per R-AI1/R-AI2 and the Q2 120-word limit
+MT-046,TC-075,AI Summary,Functional,High,R-AI1,US-08,Every summary claim links to a traceable source,AI summary displayed for a data-rich lead,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Open each source link shown in the AI summary section","- Every claim cites a valid lead field or record
+- Each cited source resolves to the actual lead data
+- No claim lacks a source",leadId: lead-001,Staging environment,,Not Run,,,Grounding validation
+MT-047,TC-072 / TC-076 / TC-088,AI Summary,Edge,Medium,R16.AC2 / R16.AC3 / R-AI2,US-08,Insufficient and partial data produce honest AI output,"One lead has only name and email; another lacks title, industry and phone","1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the AI summary for the minimal lead
+4. Repeat for the partial-data lead","- Minimal lead: summary shows 'Not enough data to summarize' with no invented facts
+- Partial lead: summary states which data is missing
+- Partial lead: no inferred or guessed facts appear","Lead with only lead_name and email; lead missing title, industry and phone",Staging environment,,Not Run,,,
+MT-048,TC-071,AI Summary,Edge,Medium,R16.AC2 / R-AI5,US-08,Ungrounded AI statements are withheld,A staged AI response contains one statement with no source link,"1. Sign in successfully
+2. Open the analysis page for the lead whose staged summary contains the unlinked statement","- The unlinked statement is not displayed
+- Only grounded statements are shown",AI output containing one unlinked statement (staged fixture),Staged BFF AI response or mock,,Not Run,,,Validator behaviour per R-AI5
+MT-049,TC-077 / TC-086 / TC-098,AI Summary,Security-Tool,High,R-AI4 / R-AI6,US-08,All three AI sections are invoked only through the BFF,User signed in; network monitoring active,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Open DevTools > Network and filter XHR/fetch
+4. Let the AI summary, Risks and gaps, and Next best action sections load
+5. Inspect the request URLs and origins","- Browser calls only BFF routes (/v1/analysis/summary, /v1/analysis/risks, /v1/analysis/next-action)
+- No browser-to-Bedrock request exists in the Network tab
+- The BFF alone calls Bedrock server-side (per deployment logs if needed)",leadId: lead-001,Browser DevTools Network tab; optionally BFF logs,,Not Run,,,One manual pass covers all three AI section invocations (R23)
+MT-050,TC-078 / TC-083,Risks and Gaps,Functional,High,R17.AC1,US-08,"Risks section lists grounded no-owner, stalled and missing-data risks","One lead has no owner and last activity 7+ days ago; another lacks email, phone, company and title","1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Risks and gaps section for the risky lead
+4. Repeat for the incomplete lead","- Risky lead lists 'No owner' with its source
+- Risky lead lists 'Stalled engagement' using the 7-day threshold (Q2)
+- Incomplete lead lists a missing-data risk enumerating Email, Phone, Company and Title
+- Every listed risk cites traceable source data","Lead with owner [] and last activity 7+ days ago; lead missing email, phone, company and title",Staging environment,,Not Run,,,7-day stall threshold confirmed in Q2 / design.md section 5.1
+MT-051,TC-079 / TC-080,Risks and Gaps,Functional,Medium,R17.AC2 / R17.AC3,US-08,Clean-lead and no-activity messaging,"One lead has owner, recent activity, complete data and no duplicates; another was created 30 days ago with zero activities","1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Risks section for the clean lead
+4. Repeat for the no-activity lead","- Clean lead shows 'No risks or gaps were found'
+- No-activity lead states the result based on data, e.g. 'No activity recorded', with cautious wording rather than asserted fact",Clean lead; lead created 30 days ago with 0 activities,Staging environment,,Not Run,,,
+MT-052,TC-081 / TC-082,Risks and Gaps,Edge,High,R17,US-08,Stalled-engagement threshold is exactly 7 days,One lead's last activity is exactly 7 days ago; another's is 6 days ago,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Risks section for each boundary lead","- 7-day lead lists the 'Stalled engagement' risk
+- 6-day lead does not list it
+- Confirms the training default of 7 days (not 14)",Last activity at exactly 7 days ago and at 6 days ago,Staging environment with seeded activity dates,,Not Run,,,Threshold boundary validation
+MT-053,TC-150 / TC-084,Risks and Gaps,Functional,High,R17.AC4,US-08,Duplicate heuristic fires on normalized email + phone match,Lead X and Lead Y exist in the same org; X: test@example.com / 555-1234; Y: TEST@EXAMPLE.COM / (555) 1234; is_duplicate is not provided by the API,"1. Sign in successfully
+2. Navigate to /leads/Lead X/analysis for the prepared lead
+3. Read the Risks and gaps section for Lead X","- 'Possible duplicate' risk is listed for Lead X
+- The risk cites email and phone as its sources
+- The risk references Lead Y as the potential duplicate
+- Normalization applied: email lowercased/trimmed, phone reduced to digits
+- Q3 path 2 heuristic applied per design.md section 5.2",Lead X email test@example.com phone 555-1234; Lead Y email TEST@EXAMPLE.COM phone (555) 1234,Staging environment with seeded duplicate pair,,Not Run,,,Both fields are required for the heuristic
+MT-054,TC-151,Risks and Gaps,Edge,High,R17.AC5,US-08,No duplicate risk when email or phone is missing,Lead X has phone 555-1234 but no email; is_duplicate not in API,"1. Sign in successfully
+2. Navigate to /leads/Lead X/analysis for the prepared lead
+3. Read the Risks and gaps section","- No 'Possible duplicate' risk is listed (heuristic requires both email and phone)
+- Other legitimate risks may still appear
+- No false duplicate detection occurs",Lead X with phone 555-1234 and missing email,Staging environment,,Not Run,,,
+MT-055,TC-085,Risks and Gaps,Functional,High,R-AI1,US-08,Every displayed risk links to source data,Lead with several risks present,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Open each source link attached to the listed risks","- Each risk links to the source data that produced it
+- No ungrounded risks are displayed
+- Sources resolve to real lead records",leadId: lead-001 (risky fixture),Staging environment,,Not Run,,,
+MT-056,TC-094 / TC-096,Risks and Gaps,Security-Tool,Critical,R22.AC2 / NFR4,US-09,"Deny-list keeps gender, email and phone out of AI input","Lead has gender, email and phone populated (including mixed-case key variants)","1. Enable BFF request logging or payload capture
+2. Sign in successfully
+3. Navigate to /leads/{leadId}/analysis for the prepared lead
+4. Trigger the Risks and gaps (and Next best action) generation
+5. Inspect the BFF-to-Bedrock request payload","- gender, email and phone are absent from the model payload
+- Case variants (GENDER, Email, PHONE) are also stripped (case-insensitive matching)
+- Deny-list applied before the Bedrock call per design.md section 5.5 (Q13)",Lead with gender: Male; email: test@example.com; phone: 555-1234 (plus mixed-case key variants),BFF payload capture or staging proxy logs,,Not Run,,,Covers the Q13 deny-list for AI sections
+MT-057,TC-087 / TC-092,Next Best Action,Functional,High,R18.AC1,US-09,"NBA section shows exactly one fixed-list step with reason and actions",Lead has complete data and activity,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the Next best action section
+4. Repeat for several different leads","- Exactly one suggested step is displayed
+- The step belongs to the fixed Q4 list: schedule_first_call, send_follow_up_email, qualify_gather_fields, mark_low_priority_nurture
+- The reason links to lead data and includes a source citation
+- Accept and Dismiss buttons are present",leadId: lead-001 plus several varied leads,Staging environment,,Not Run,,,Fixed list per Q4 / design.md section 5.2
+MT-058,TC-088 / TC-095,Next Best Action,Edge,Medium,R18.AC2 / R22.AC3,US-09,Insufficient or partial data yields an honest NBA state,One lead has only name and email; another's Activities API returns nothing,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Read the NBA section for the minimal lead
+4. Repeat for the lead without activity data","- Minimal lead shows 'Not enough data to suggest a step'
+- No step outside the fixed list is invented
+- Partial-data lead's section states that activity data is missing and bases output on available fields only",Lead with only lead_name and email; lead with 0 or failed activities,Staging environment,,Not Run,,,
+MT-059,TC-089 / TC-097 / TC-099,Next Best Action,Functional,High,R19.AC1 / NFR8,US-09,Accepting the suggestion records the full audit record,Next best action is displayed,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Click Accept on the suggested action
+4. Open DevTools > Application > Local Storage and inspect the recorded entry","- A confirmation is shown
+- The stored decision includes leadId, suggestedActionId, decidedAt (ISO-8601 UTC), userName and the decision value 'accept'
+- The entry persists in browser localStorage per design.md section 5.4 (Q7)",leadId: lead-001; suggestedActionId: schedule_first_call,Browser DevTools (Application > Local Storage),,Not Run,,,
+MT-060,TC-090,Next Best Action,Functional,High,R19.AC2,US-09,Dismissing the suggestion records the dismiss decision,Next best action is displayed,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Click Dismiss on the suggested action
+4. Inspect the localStorage decision entry","- A confirmation is shown
+- The stored decision records 'dismiss' with leadId, suggestedActionId, decidedAt (ISO-8601 UTC) and userName",leadId: lead-001; suggestedActionId: send_follow_up_email,Browser DevTools (Application > Local Storage),,Not Run,,,
+MT-061,TC-091,Next Best Action,Negative,Medium,R19.AC3,US-09,Storage failure shows 'Decision was not recorded',Next best action displayed; localStorage write forced to fail (storage quota or disabled),"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Block or exhaust localStorage
+4. Click Accept (or Dismiss)","- Error message 'Decision was not recorded' is displayed
+- The user is informed of the failure
+- The page does not crash or lose the analysis view",leadId: lead-001; localStorage unavailable,Browser DevTools or site-data settings,,Not Run,,,
+MT-062,TC-093,Next Best Action,Functional,Medium,R22.AC1,US-09,AI input is scoped to the analysed lead only,Rep signed in; lead X and other org leads exist,"1. Enable BFF request logging
+2. Sign in successfully
+3. Navigate to /leads/lead-X/analysis for the prepared lead
+4. Inspect the BFF AI request payload for the NBA generation","- The payload contains only lead X's data (Lead Info + Activities APIs)
+- Data was fetched using the rep's session token
+- The displayed reason references only lead X data",leadId: lead-X among multiple org leads,BFF logs or payload capture,,Not Run,,,Data-scoping validation per R22
+MT-063,TC-127,Cross-cutting UI,Functional,Medium,Multiple,Multiple,Browser back/forward navigation preserves correct views,User signed in,"1. Sign in successfully
+2. Navigate Leads > Lead Details > Analysis
+3. Press browser Back twice
+4. Press browser Forward twice","- Each Back/Forward transition shows the correct page
+- The session is maintained throughout
+- No stale or mismatched lead data appears",Any lead set,Any modern browser,,Not Run,,,
+MT-064,TC-128,Cross-cutting UI,Functional,Medium,Multiple,Multiple,Reload on every route restores the page,User signed in on each of the three routes in turn,"1. Open the Leads page and press F5
+2. Open Lead Details and press F5
+3. Open Lead Analysis and press F5","- Each page reloads with its data intact
+- Session persists (no spurious sign-in redirect while the session is valid)
+- The BFF session cookie survives the reloads",All three routes,Any modern browser,,Not Run,,,
+MT-065,TC-129,Cross-cutting UI,Edge,Low,Multiple,Multiple,Multiple tabs share one consistent session,User signed in,"1. Sign in successfully
+2. Duplicate the tab and navigate both tabs independently
+3. Interact with Accept/Dismiss and filters in each tab","- Both tabs remain functional
+- Session is shared via the HttpOnly cookie
+- Displayed data stays consistent across tabs with no conflicts",Authenticated session,Any modern browser,,Not Run,,,
+MT-066,TC-126,Cross-cutting UI,Edge,Low,Multiple,Multiple,Special characters and emoji render correctly,Lead exists with emoji and accented values,"1. Sign in successfully
+2. Open the lead's row, Lead Details and Analysis pages","- Emoji characters render correctly
+- Accented company names display without encoding artifacts
+- No layout damage on any of the three pages",Lead name 'John Doe (emoji)'; company 'Acme Corp' with accents,Any modern browser,,Not Run,,,
+MT-067,TC-016,Cross-cutting UI,Security-Tool,Critical,NFR3,US-14,No credentials or tokens persist in browser-readable storage,Sign-in completed,"1. Sign in successfully
+2. Open DevTools > Application and inspect Local Storage, Session Storage, IndexedDB and Cookies
+3. Search the JS heap snapshot for the password and cognitoToken strings","- No username or password value exists in any browser storage
+- The PlayClay cognitoToken is not readable from JavaScript
+- Only the HttpOnly session cookie is present",Valid credentials used for sign-in,Browser DevTools (Application tab + Memory/heap snapshot),,Not Run,,,Manual complement to the automated storage scan (R23)
+MT-068,TC-100,Performance,Performance-Tool,High,NFR1,US-07,Cached analysis page load meets the 3-second p95 target,A cached analysis exists for the test lead,"1. Warm the cache by loading the analysis page once
+2. Measure full page load / time-to-interactive across at least 20 loads
+3. Record all timings","- Warm-cache load times stay within 3 seconds at the 95th percentile
+- The page is interactive within the same threshold",leadId: lead-001 with cached analysis; 20+ measured loads,"Browser DevTools performance panel, Lighthouse or a timing script",,Not Run,,,Single-user NFR1 check; load test follows in MT-069
+MT-069,TC-152,Performance,Performance-Tool,Critical,NFR1,US-07,Load test holds the 3-second p95 under concurrency,Staging environment reachable; cached analyses available; load tool installed,"1. Configure a load profile of 100 concurrent users loading cached analysis pages
+2. Run the profile for 10 minutes
+3. Export the response-time percentiles","- p95 page load time remains at or below 3 seconds with warm cache
+- No error-rate spike or session failures during the run
+- NFR1 threshold is confirmed under load",100 concurrent users; 10-minute run; warm cache,"Locust, JMeter or k6",,Not Run,,,NFR1 formal validation
+MT-070,TC-103,Security,Security-Tool,Critical,NFR3,US-14,Credentials never appear in application logs,A sign-in has just been performed,"1. Collect BFF console/log output around a sign-in attempt
+2. Search the logs for the username and password strings
+3. Repeat with a failed sign-in","- The username does not appear in logs
+- The password never appears in logs
+- No credential or PII values are logged",Known test credentials,BFF log access (staging),,Not Run,,,Log-scanning pass per NFR3
+MT-071,TC-104 / TC-154,Security,Security-Tool,Critical,NFR3,US-13,No hardcoded tokens or long-lived AWS keys exist in the repos,Source repositories for playclay-app/ and capstone-bff/ available locally,"1. Scan both source trees and their git history for AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY and hardcoded PlayClay tokens
+2. Inspect the Angular production bundle for any embedded Bedrock credentials
+3. Confirm .env is gitignored and BFF staging uses host-provided secrets","- No AWS access or secret keys exist in code or git history
+- No PlayClay token is hardcoded in either repo
+- No Bedrock credentials exist in the browser bundle
+- BFF staging secrets come from the host environment, not the repo",Both repositories including full git history,Secret-scanning tool (e.g. gitleaks/trufflehog) or SAST,,Not Run,,,Temp-credentials policy per design.md section 5
+MT-072,TC-106,Security,Security-Tool,Critical,NFR4 / R23,US-14,No lead PII leaves the approved environment,Lead containing personal data is loaded,"1. Enable full network capture (browser + BFF egress if available)
+2. Sign in successfully
+3. Navigate to /leads/{leadId}/analysis for the prepared lead
+4. Review every outbound request and its payload","- The browser calls only BFF routes
+- BFF egress targets only PlayClay staging and the approved Bedrock endpoint
+- No lead PII is sent to any other external service",Lead containing PII,Browser DevTools; staging network capture,,Not Run,,,BFF architecture plus NFR4
+MT-073,TC-111,Security,Security-Tool,Critical,NFR5 / R23,US-12,No direct database access exists anywhere in the stack,Full stack running in staging,"1. Enumerate browser network connections
+2. Enumerate BFF outbound connections
+3. Search the codebase for database connection strings/drivers","- Zero direct database connections from the browser
+- Zero direct database connections from the BFF
+- All lead data flows exclusively through PlayClay APIs",Running staging stack; both repositories,Network monitoring plus source review,,Not Run,,,NFR5 validation
+MT-074,TC-155,Security,Security-Tool,Critical,NFR4 / R-AI6,US-14,AI traffic targets only the approved Bedrock endpoint,AI sections generate; BFF outbound monitoring active,"1. Sign in successfully
+2. Navigate to /leads/{leadId}/analysis for the prepared lead
+3. Capture BFF outbound requests while all three AI sections generate
+4. Verify the destination endpoint, region and model","- AI requests go only to the approved Bedrock endpoint
+- Region/account match the staging AWS account in us-east-1
+- Model is the Claude Haiku 5.5 inference profile (global.anthropic.claude-haiku-5-5)
+- No AI data is sent to any other external service",BFF outbound traffic during AI generation,BFF logs or staging egress capture,,Not Run,,,Endpoint details per design.md sections 2 and 7
+MT-075,TC-130,Security,Security-Audit,Critical,NFR4,US-14,GDPR review of data handling for EU leads,A lead containing EU personal data is available,"1. Load the EU lead across all pages
+2. Review which fields are processed and where they travel (browser, BFF, PlayClay, Bedrock)
+3. Confirm the deny-list keeps gender, email and phone out of AI payloads","- Only necessary data is processed
+- PII flows only to BFF, PlayClay staging and Bedrock staging
+- Deny-list enforcement is evidenced
+- Handling matches the documented GDPR posture",EU lead with PII,Audit checklist; network capture,,Not Run,,,One-time audit pass
+MT-076,TC-028 / TC-034,Security,Security-Tool,High,NFR5 / R9.AC2,US-05,Read-only app issues no mutating API traffic,User signed in; network monitoring active,"1. Sign in successfully
+2. Browse Leads, Lead Details and Analysis pages for a lead
+3. Review every captured request in the Network tab","- All browser traffic is GET requests via BFF routes
+- No POST/PUT/PATCH/DELETE is issued against PlayClay APIs during browsing
+- No create, update or delete operation occurs anywhere in the journey",Full browsing journey across all three pages,Browser DevTools (Network tab),,Not Run,,,Complements the UI write-control checks (MT-014)
+MT-077,TC-112 / TC-156,Deployment / CI,Deployment-CI,High,NFR9,US-11,CI pipeline builds the Angular 19 app from GitHub,CI/CD pipeline configured on the main branch,"1. Commit (or verify a commit) on main
+2. Trigger the CI pipeline
+3. Observe the build to completion","- The Angular 19 standalone app builds from playclay-app/
+- The pipeline completes successfully
+- Build artifacts are produced",GitHub main branch,CI/CD pipeline (e.g. GitHub Actions),,Not Run,,,US-11 acceptance
+MT-078,TC-113,Deployment / CI,Deployment-CI,High,NFR9,US-11,Deployment targets staging only,Deployment step configured,"1. Trigger a deployment
+2. Inspect the pipeline deployment target
+3. Verify the deployed URL and environment","- The app deploys to the staging/training target (e.g. GitHub Pages)
+- No production deployment target exists in the pipeline
+- No PlayClay production system is touched",Deployment pipeline configuration,CI/CD pipeline,,Not Run,,,Training-scope guard
+MT-079,TC-112,Deployment / CI,Deployment-CI,High,NFR9,US-11,BFF deploys alongside the SPA and serves staging routes,CI pipeline includes the BFF service,"1. Trigger the deployment
+2. Verify BFF availability at its staging base URL
+3. Exercise /v1/auth/login, /v1/leads and one /v1/analysis/* route","- BFF is reachable at the staging host
+- Auth, leads and analysis routes respond as expected
+- SPA staging origin is configured to call this BFF",Staging BFF base URL,CI/CD pipeline; HTTP client,,Not Run,,,Confirms the R23 architecture end to end

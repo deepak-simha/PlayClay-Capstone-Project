@@ -1,0 +1,869 @@
+Test Case ID,Category,Type,Priority,Requirement,User Story,Test Scenario,Preconditions,Test Steps,Expected Result,Actual Result,Status,Test Data,Automation Status,Notes
+TC-001,Authentication,Positive,High,R1.AC1,US-01,Valid user signs in successfully,User has valid PlayClay credentials; sign-in page displayed,"1. Navigate to sign-in page
+2. Enter username: <QA_USER>
+3. Enter password: <QA_PASSWORD>
+4. Click Sign In button","1. Credentials sent to Authentication Service via BFF
+2. Authorization token received by BFF
+3. HttpOnly session cookie set
+4. User redirected to Leads page",,Not Run,"userName: <QA_USER>
+password: <QA_PASSWORD>",Can Automate,BFF stores token in server session (R23)
+TC-002,Authentication,Negative,High,R1.AC2,US-01,Sign-in with empty username,Sign-in page displayed,"1. Navigate to sign-in page
+2. Leave username field empty
+3. Enter password: <QA_PASSWORD>
+4. Click Sign In button","1. No sign-in attempt made
+2. Client-side validation error shown: ""Username is required""
+3. User remains on sign-in page",,Not Run,"userName: (empty)
+password: <QA_PASSWORD>",Can Automate,Client-side validation before API call
+TC-003,Authentication,Negative,High,R1.AC2,US-01,Sign-in with empty password,Sign-in page displayed,"1. Navigate to sign-in page
+2. Enter username: <QA_USER>
+3. Leave password field empty
+4. Click Sign In button","1. No sign-in attempt made
+2. Client-side validation error shown: ""Password is required""
+3. User remains on sign-in page",,Not Run,"userName: <QA_USER>
+password: (empty)",Can Automate,Client-side validation before API call
+TC-004,Authentication,Negative,High,R1.AC2,US-01,Sign-in with both fields empty,Sign-in page displayed,"1. Navigate to sign-in page
+2. Leave both username and password empty
+3. Click Sign In button","1. No sign-in attempt made
+2. Both validation errors shown
+3. User remains on sign-in page",,Not Run,"userName: (empty)
+password: (empty)",Can Automate,Multiple field validation
+TC-005,Authentication,Negative,High,R2.AC1,US-01,Sign-in with incorrect username,Sign-in page displayed,"1. Navigate to sign-in page
+2. Enter username: <QA_WRONG_USER>
+3. Enter password: <QA_PASSWORD>
+4. Click Sign In button","1. BFF calls PlayClay Login API
+2. API returns statusCode ≠ 1000
+3. Error message displays PlayClay statusDescription
+4. User remains on sign-in page",,Not Run,"userName: <QA_WRONG_USER>
+password: <QA_PASSWORD>",Can Automate,Display API statusDescription (Q5)
+TC-006,Authentication,Negative,High,R2.AC1,US-01,Sign-in with incorrect password,Sign-in page displayed,"1. Navigate to sign-in page
+2. Enter username: <QA_USER>
+3. Enter password: <QA_WRONG_PASSWORD>
+4. Click Sign In button","1. BFF calls PlayClay Login API
+2. API returns statusCode ≠ 1000
+3. Error message displays PlayClay statusDescription
+4. User remains on sign-in page",,Not Run,"userName: <QA_USER>
+password: <QA_WRONG_PASSWORD>",Can Automate,Display API statusDescription (Q5)
+TC-007,Authentication,Negative,High,R2.AC2,US-01,Authentication Service unavailable,Sign-in page displayed; Auth Service is down,"1. Simulate PlayClay Login API unavailable
+2. Enter valid credentials
+3. Click Sign In button","1. BFF cannot reach PlayClay
+2. Error message shows statusDescription if available or generic unreachable message
+3. User remains on sign-in page
+4. No lead data displayed",,Not Run,"userName: <QA_USER>
+password: <QA_PASSWORD>",Can Automate,Network failure handling
+TC-008,Authentication,Edge,High,R2.AC2,US-01,Authentication Service timeout,Sign-in page displayed; Auth Service responds slowly,"1. Simulate PlayClay Login API timeout (>30s)
+2. Enter valid credentials
+3. Click Sign In button","1. Timeout error after 30 seconds
+2. Error message shown
+3. User remains on sign-in page",,Not Run,"userName: <QA_USER>
+password: <QA_PASSWORD>
+timeout: 30s",Can Automate,Timeout handling
+TC-009,Authentication,Edge,High,R3.AC1,US-02,Expired session on page refresh,User signed in; session expired,"1. Sign in successfully
+2. Wait for session to expire
+3. Refresh any page (Leads/Lead Details/Analysis)","1. BFF returns 401
+2. User redirected to sign-in page
+3. No lead/activity data displayed",,Not Run,Session expiry: varies,Can Automate,Session expiry handling
+TC-010,Authentication,Edge,High,R3.AC1,US-02,Expired session during API call,User signed in; session expires during API request,"1. Sign in successfully
+2. Session expires
+3. Attempt to load leads or lead details","1. API call returns 401
+2. User redirected to sign-in page
+3. No data displayed",,Not Run,Session expiry: varies,Can Automate,Mid-operation expiry
+TC-011,Authentication,Edge,High,R3.AC2,US-02,Direct URL access with expired session,No active session,"1. Clear browser session/cookies
+2. Navigate directly to /leads URL","1. AuthGuard blocks access
+2. Sign-in page displayed
+3. No lead data displayed",,Not Run,No session cookie,Can Automate,Route guard validation
+TC-012,Authentication,Edge,High,R3.AC2,US-02,Direct URL to Lead Details with no session,No active session,"1. Clear browser session/cookies
+2. Navigate directly to /leads/123 URL","1. AuthGuard blocks access
+2. Sign-in page displayed
+3. No lead data displayed",,Not Run,"No session cookie
+leadId: 123",Can Automate,Route guard validation
+TC-013,Authentication,Edge,High,R3.AC2,US-02,Direct URL to Lead Analysis with no session,No active session,"1. Clear browser session/cookies
+2. Navigate directly to /leads/123/analysis URL","1. AuthGuard blocks access
+2. Sign-in page displayed
+3. No analysis data displayed",,Not Run,"No session cookie
+leadId: 123",Can Automate,Route guard validation
+TC-014,Authentication,Positive,High,R4.AC1,US-02,User signs out successfully,User signed in and on any page,"1. Sign in successfully
+2. Click Sign Out button in user menu","1. BFF POST /v1/auth/logout called
+2. Server session cleared
+3. HttpOnly cookie cleared
+4. Sign-in page displayed",,Not Run,Authenticated session,Can Automate,Clean logout
+TC-015,Authentication,Edge,Medium,R4.AC2,US-02,Back button after sign-out,User just signed out,"1. Sign out successfully
+2. Click browser back button","1. Sign-in page remains displayed
+2. No lead/activity data shown
+3. Session still cleared",,Not Run,Recent sign-out,Can Automate,Back button handling
+TC-016,Security,Security,Critical,NFR3,US-14,Credentials not stored in browser,Sign-in flow completed,"1. Sign in successfully
+2. Inspect browser storage (localStorage sessionStorage IndexedDB)
+3. Inspect JavaScript application memory
+4. Check browser DevTools","1. No username in any browser storage
+2. No password in any storage
+3. No PlayClay cognitoToken readable by JS
+4. Only HttpOnly session cookie present",,Not Run,Valid credentials,Can Automate,Token security validation (R23)
+TC-017,Leads,Positive,High,R5.AC1,US-03,Display leads list with all fields,User signed in; Lead Information API returns leads via BFF,"1. Sign in successfully
+2. Navigate to Leads page","Each lead row displays:
+- Name
+- Company
+- Email
+- Phone (when provided)
+- Status
+- Source (Enquiry Source)
+- Owner
+- Created date",,Not Run,Multiple leads in org,Can Automate,BFF proxies PlayClay Leads API (R23)
+TC-018,Leads,Edge,Medium,R5.AC2,US-03,Lead with missing name,User signed in; API returns lead with empty name via BFF,"1. Sign in successfully
+2. Navigate to Leads page with lead missing name","1. Lead still appears in list
+2. Name field shows blank or ""Not available""
+3. No invented/placeholder name shown
+4. Other fields display normally",,Not Run,Lead with empty lead_name,Can Automate,Missing field handling
+TC-019,Leads,Edge,Medium,R5.AC2,US-03,Lead with missing company,User signed in; API returns lead with empty company via BFF,"1. Sign in successfully
+2. Navigate to Leads page with lead missing company","1. Lead still appears in list
+2. Company field shows blank or ""Not available""
+3. Other fields display normally",,Not Run,Lead with empty company,Can Automate,Missing field handling
+TC-020,Leads,Edge,Medium,R5.AC2,US-03,Lead with multiple missing fields,User signed in; API returns lead missing name email owner via BFF,"1. Sign in successfully
+2. Navigate to Leads page","1. Lead appears in list
+2. Missing fields show blank or ""Not available""
+3. Populated fields display normally
+4. No invented values shown",,Not Run,"Lead missing:
+- lead_name
+- email
+- owner",Can Automate,Multiple missing fields
+TC-021,Leads,Positive,High,R6.AC1,US-04,Select lead from list,User on Leads page; list shows leads,"1. Navigate to Leads page
+2. Click on lead name ""John Doe""","1. Browser navigates to /leads/{leadId}
+2. Lead Details page opens for John Doe
+3. Correct lead data displayed",,Not Run,"leadId: lead-001
+lead_name: John Doe",Can Automate,Navigation to details
+TC-022,Leads,Edge,Medium,R6.AC2,US-04,Selected lead no longer exists,User on Leads page; lead deleted after list loads,"1. Load Leads page
+2. Lead deleted from PlayClay
+3. Click on deleted lead","1. BFF attempts GET /v1/leads/:id
+2. PlayClay returns 404 or lead not found
+3. Clear message: ""Lead could not be loaded""
+4. No data from other leads shown",,Not Run,leadId: deleted-lead,Can Automate,Deleted lead handling
+TC-023,Leads,Edge,Medium,R7.AC1,US-03,No leads in organization,User signed in; Lead Information API returns empty array via BFF,"1. Sign in with org having no leads
+2. Navigate to Leads page","1. Empty state message displayed: ""There are no leads to show""
+2. No lead rows shown
+3. No error state shown",,Not Run,"orgId with 0 leads
+total: 0",Can Automate,Empty state display
+TC-024,Leads,Negative,High,R7.AC2,US-03,Lead Information API failure,User signed in; Lead Information API returns 500 error or statusCode ≠ 1000,"1. Sign in successfully
+2. Simulate PlayClay Leads API failure
+3. Navigate to Leads page","1. BFF receives error from PlayClay
+2. Error message displays API statusDescription (Q5)
+3. No lead rows displayed",,Not Run,"statusCode: 1500
+statusDescription: ""Internal server error""",Can Automate,API error handling
+TC-025,Leads,Negative,High,R7.AC2,US-03,Lead Information API timeout,User signed in; Lead Information API times out,"1. Sign in successfully
+2. Simulate PlayClay Leads API timeout
+3. Navigate to Leads page","1. BFF timeout calling PlayClay
+2. Error message: ""Leads could not be loaded""
+3. No lead rows displayed",,Not Run,API timeout: >30s,Can Automate,Timeout handling
+TC-026,Leads,Edge,Medium,R5,US-03,Large lead list,User signed in; API returns 1000+ leads via BFF,"1. Sign in with org having 1000+ leads
+2. Navigate to Leads page","1. First page of 30 leads displayed
+2. Pagination controls shown
+3. Total count badge shows 1000+
+4. Performance acceptable",,Not Run,"total: 1000+
+limit: 30",Can Automate,Pagination handling
+TC-027,Leads,Security,High,R5,US-03,Special characters in lead fields,User signed in; API returns lead with script tags in name,"1. Sign in successfully
+2. Lead with name: <script>alert('xss')</script>
+3. Navigate to Leads page","1. Lead name displayed as text
+2. Script tags NOT executed
+3. HTML escaped in Angular binding
+4. No XSS vulnerability",,Not Run,"lead_name: ""<script>alert('xss')</script>""",Can Automate,XSS prevention
+TC-028,Leads,Security,High,NFR5,US-12,Data source validation,User signed in and loading leads,"1. Sign in successfully
+2. Navigate to Leads page
+3. Monitor network traffic","1. Browser calls only BFF /v1/leads
+2. BFF calls PlayClay Leads API server-side
+3. No direct browser→PlayClay connections
+4. No direct database access",,Not Run,Network monitoring enabled,Can Automate,BFF architecture validation (R23)
+TC-030,Lead Details,Edge,Medium,R8.AC2,US-05,Lead with no activities,User signed in; lead exists but has no activities,"1. Sign in successfully
+2. Navigate to lead with no activities","1. Lead fields displayed
+2. Timeline shows: ""There is no activity""
+3. No activity in Next up panel
+4. Other sections display normally",,Not Run,leadId with 0 activities,Can Automate,Empty activity state
+TC-031,Lead Details,Negative,High,R8.AC3,US-05,Activities API failure,User signed in; lead exists but Activities API fails,"1. Sign in successfully
+2. Navigate to Lead Details
+3. Simulate Activities API failure","1. Lead fields displayed normally
+2. Timeline shows API statusDescription (Q5) or error message
+3. Activities section does not block page load
+4. Other sections functional",,Not Run,"leadId: lead-001
+Activities API: failure",Can Automate,Partial failure handling (R21)
+TC-032,Lead Details,Negative,High,R8.AC3,US-05,Activities API timeout,User signed in; lead exists but Activities API times out,"1. Sign in successfully
+2. Navigate to Lead Details
+3. Simulate Activities API timeout","1. Lead fields displayed
+2. Timeline shows error: ""Activities could not be loaded""
+3. Page remains functional",,Not Run,"leadId: lead-001
+Activities API: timeout",Can Automate,Timeout handling
+TC-034,Lead Details,Security,High,R9.AC2,US-05,No mutating API calls,User navigating Lead Details,"1. Sign in successfully
+2. Navigate through Leads and Lead Details
+3. Monitor network traffic","1. No POST/PUT/PATCH/DELETE to PlayClay APIs
+2. Only GET requests via BFF
+3. No create/update/delete operations",,Not Run,Network monitoring enabled,Can Automate,API call monitoring
+TC-037,Lead Analysis,Positive,High,R10.AC1,US-06,Open Lead Analysis from Lead Details,User on Lead Details for lead ID 123,"1. Sign in successfully
+2. Navigate to /leads/123
+3. Click ""Analyse lead"" button","1. Browser navigates to /leads/123/analysis
+2. Analysis page loads with 6 sections
+3. Data for lead 123 displayed",,Not Run,leadId: 123,Can Automate,Navigation to analysis
+TC-038,Lead Analysis,Negative,Medium,R10.AC2,US-06,Direct URL to non-existent lead,User signed in,"1. Sign in successfully
+2. Navigate to /leads/999999/analysis","1. Clear message: ""Lead not found""
+2. No analysis sections displayed
+3. No error thrown",,Not Run,leadId: 999999 (non-existent),Can Automate,404 handling
+TC-042,Lead Analysis,Edge,Medium,R21.AC2,US-10,One section fails to load,User opens Lead Analysis; Activities API fails,"1. Sign in successfully
+2. Simulate Activities API failure
+3. Navigate to Lead Analysis","1. Activity section shows error message
+2. Other 5 sections not blocked
+3. Each section loads independently
+4. Partial functionality maintained",,Not Run,"leadId: lead-001
+Activities API: failure",Can Automate,Fault isolation (R21)
+TC-045,Snapshot,Positive,High,R12.AC1,US-07,Complete lead data - Snapshot,Lead has all 5 completeness fields filled,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Snapshot section","Displays:
+- Status
+- Source
+- Owner
+- Lead age
+- Data completeness: 100%
+No missing fields listed",,Not Run,"Lead with:
+- email
+- enquiry_source
+- rating
+- company
+- lead_status",Can Automate,Completeness calculation (Q2 - 5 fields)
+TC-046,Snapshot,Positive,High,R12.AC2,US-07,Lead with missing completeness fields,Lead missing 2 of 5 completeness fields: email and rating,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Snapshot section","1. Data completeness: 60% (3/5)
+2. Missing fields listed: ""Email Rating""
+3. Other snapshot data displayed
+4. Computed without AI",,Not Run,"Lead with:
+- enquiry_source
+- company
+- lead_status
+Missing:
+- email
+- rating",Can Automate,Q2 confirmed: 5 fields (design.md §5.1)
+TC-047,Snapshot,Edge,Medium,R12.AC3,US-07,Lead with no owner,Lead has no owner assigned,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Snapshot section","1. Owner shown as ""Not available"" or ""Missing""
+2. Not an invented/placeholder name
+3. Other snapshot data displayed",,Not Run,"Lead with:
+owner: []",Can Automate,Missing owner handling
+TC-048,Snapshot,Positive,Medium,R12,US-07,Lead age calculation - 45 days,Lead created 45 days ago,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Snapshot section","Lead age displays: ""45 days""
+Calculated from created_date to now",,Not Run,created_date: 45 days ago,Can Automate,Age calculation logic
+TC-049,Snapshot,Edge,Low,R12,US-07,Newly created lead - today,Lead created today,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Snapshot section","Lead age displays: ""0 days"" or ""Today""",,Not Run,created_date: today,Can Automate,Same-day handling
+TC-050,Snapshot,Edge,Low,R12,US-07,Very old lead - 5 years,Lead created 5 years ago (1825 days),"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Snapshot section","Lead age displays: ""1825 days"" or ""5 years""",,Not Run,created_date: 1825 days ago,Can Automate,Large number handling
+TC-051,Snapshot,Positive,High,R12 NFR10,US-07,Snapshot computed without AI,Valid lead with data,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Monitor network traffic
+4. Load Snapshot multiple times","1. No AI API calls made (no Bedrock)
+2. Same result on repeated loads
+3. Deterministic calculation
+4. Computed in browser JavaScript",,Not Run,leadId: lead-001,Can Automate,No AI requirement (NFR10)
+TC-052,Fit,Positive,High,R13.AC1,US-07,Perfect ICP match,Lead matches all ICP criteria perfectly,"1. Sign in with perfect match lead
+2. Navigate to Lead Analysis
+3. View Fit section","1. Each ICP field shows ""Match""
+2. Fit score: 100%
+3. Same result on repeated loads (deterministic)
+All 5 criteria match per ICP v1.0",,Not Run,"Lead with:
+- Industry: Manufacturing
+- Title: CEO
+- Lead Source: Referral
+- Lead Status: Working
+- Rating: Hot",Can Automate,ICP rules v1.0 (design.md §5.1)
+TC-053,Fit,Positive,High,R13,US-07,Partial ICP match - 73.5%,Lead: Manufacturing Sales Manager Webinar Working no-rating,"1. Sign in with partial match lead
+2. Navigate to Lead Analysis
+3. View Fit section","1. Industry: Match (Manufacturing)
+2. Buyer role: Partial (Sales Manager)
+3. Lead source: Partial (Webinar)
+4. Status: Match (Working)
+5. Rating: Not available
+Fit score: ~73.5%
+Calculation: (25+12.5+10+15)/85 = 73.5%",,Not Run,"Lead per R13 example:
+- Industry: Manufacturing
+- Title: Sales Manager
+- Source: Webinar
+- Status: Working
+- Rating: null",Can Automate,Exact calculation per requirements
+TC-054,Fit,Edge,Medium,R13.AC2,US-07,Missing ICP field value,Lead missing Industry field,"1. Sign in with lead missing Industry
+2. Navigate to Lead Analysis
+3. View Fit section","1. Industry flagged as ""Missing""
+2. Industry excluded from score calculation
+3. Score calculated on remaining 4 fields only
+4. No assumption about missing value",,Not Run,"Lead with:
+- Industry: null
+- Other ICP fields: present",Can Automate,Missing field handling in scoring
+TC-055,Fit,Edge,Medium,R13.AC3,US-07,Company size not available,Lead has no company size data,"1. Sign in with lead
+2. Navigate to Lead Analysis
+3. View Fit section","1. Company size criterion shows: ""Not available""
+2. Not in ICP v1.0 rules
+3. Other criteria display normally",,Not Run,Lead without company size,Can Automate,Field not in ICP v1.0
+TC-056,Fit,Edge,Medium,R13.AC3,US-07,Country not available,Lead has no country data,"1. Sign in with lead
+2. Navigate to Lead Analysis
+3. View Fit section","1. Country criterion shows: ""Not available""
+2. Not in ICP v1.0 rules
+3. Other criteria display normally",,Not Run,Lead without country,Can Automate,Field not in ICP v1.0
+TC-057,Fit,Positive,Medium,R13,US-07,No ICP match - 0%,Lead: Non-profit Intern Cold-call Unqualified Cold,"1. Sign in with no-match lead
+2. Navigate to Lead Analysis
+3. View Fit section","1. Each ICP field shows ""No match""
+2. Fit score: 0%
+3. Fit level: ""Poor fit""",,Not Run,"Lead with:
+- Industry: Non-profit
+- Title: Intern
+- Source: Cold call
+- Status: Unqualified
+- Rating: Cold",Can Automate,Zero score validation
+TC-058,Fit,Positive,High,R13.AC1,US-07,Deterministic fit calculation,Same lead data same rules version,"1. Load Lead Analysis
+2. Calculate Fit score
+3. Reload page
+4. Calculate Fit score again
+5. Repeat multiple times","1. Identical score every time
+2. Deterministic calculation
+3. No variation in results
+4. Same rules version (1.0)",,Not Run,leadId: lead-001,Can Automate,Repeatability verification
+TC-059,Fit,Positive,High,R13 NFR10,US-07,Fit computed without AI,Valid lead with ICP data,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Monitor network traffic
+4. View Fit section","1. No AI API calls made
+2. Version number displayed (v1.0)
+3. Fixed rules applied from config
+4. Computed in browser JavaScript",,Not Run,"leadId: lead-001
+ICP rules: v1.0",Can Automate,No AI requirement (NFR10)
+TC-060,Fit,Edge,Medium,R13,US-07,All ICP fields missing,Lead has none of the ICP criteria fields,"1. Sign in with minimal lead
+2. Navigate to Lead Analysis
+3. View Fit section","1. All fields flagged as ""Missing""
+2. Fit score: N/A or 0%
+3. Cannot calculate meaningful score
+4. Clear indication of missing data",,Not Run,"Lead with only:
+- lead_name
+- company
+No ICP fields",Can Automate,Complete missing data scenario
+TC-061,Activity,Positive,High,R14.AC1,US-07,Full activity data,Lead has emails calls meetings notes across 90 days,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Activity section","1. Timeline lists all activities
+2. 30/60/90-day trend shown for each channel:
+   - Emails
+   - Calls
+   - Meetings
+   - Notes
+3. Counts accurate per time window",,Not Run,"leadId with activities:
+- 10 emails
+- 5 calls
+- 3 meetings
+- 8 notes
+Over 90 days",Can Automate,Multi-channel activity
+TC-062,Activity,Negative,High,R14.AC2,US-07,Activities API failure,Valid lead; Activities API fails,"1. Sign in successfully
+2. Simulate Activities API failure via BFF
+3. Navigate to Lead Analysis","1. Activity section shows error message
+2. No activity numbers displayed
+3. Other sections not affected (R21)",,Not Run,"leadId: lead-001
+Activities API: failure",Can Automate,API failure handling
+TC-063,Activity,Negative,High,R14.AC2,US-07,Activities API timeout,Valid lead; Activities API times out,"1. Sign in successfully
+2. Simulate Activities API timeout
+3. Navigate to Lead Analysis","1. Error message: ""Activities could not be loaded""
+2. No activity data shown
+3. Section remains in page",,Not Run,"leadId: lead-001
+Activities API: timeout",Can Automate,Timeout handling
+TC-064,Activity,Edge,Medium,R15.AC1,US-07,No activity at all,Lead has zero activities,"1. Sign in with lead having no activities
+2. Navigate to Lead Analysis
+3. View Activity section","Text displayed: ""No activity yet""
+No activity counts shown
+Empty state clear",,Not Run,leadId with 0 activities,Can Automate,Empty state display
+TC-065,Activity,Edge,Medium,R15.AC2,US-07,Partial channel activity,Lead has emails and calls but no meetings or notes,"1. Sign in with partial activity lead
+2. Navigate to Lead Analysis
+3. View Activity section","1. Emails and calls show counts
+2. Meetings: ""0"" or ""No activity yet""
+3. Notes: ""0"" or ""No activity yet""
+4. Section does NOT say ""No activity yet"" overall",,Not Run,"Lead with:
+- 5 emails
+- 3 calls
+- 0 meetings
+- 0 notes",Can Automate,Partial activity display
+TC-066,Activity,Edge,Medium,R14,US-07,Activity only in 30-day window,Lead has 5 emails in last 30 days none in 60/90,"1. Sign in with recent activity lead
+2. Navigate to Lead Analysis
+3. View Activity section","1. 30-day: 5 emails
+2. 60-day: 0
+3. 90-day: 0
+Counts correct per time window",,Not Run,"Activities:
+- Last 30 days: 5 emails
+- 31-60 days: 0
+- 61-90 days: 0",Can Automate,Time window boundary
+TC-067,Activity,Edge,Medium,R14,US-07,Activity boundary at 30 days,Activity on day 29 and day 31 from today,"1. Load lead with boundary activities
+2. Navigate to Lead Analysis
+3. View Activity section","1. Day 29 activity in 30-day count
+2. Day 31 activity NOT in 30-day count
+3. Day 31 activity in 60-day count
+Boundary logic correct",,Not Run,"Activities:
+- 29 days ago: 1 email
+- 31 days ago: 1 call",Can Automate,Exact boundary validation
+TC-068,Activity,Positive,High,R14 NFR10,US-07,Activity computed without AI,Valid lead with activities,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Monitor network traffic
+4. View Activity section","1. No AI API calls made
+2. Deterministic calculation
+3. Computed in browser JavaScript
+4. Time-based aggregation only",,Not Run,leadId: lead-001,Can Automate,No AI requirement (NFR10)
+TC-069,Activity,Edge,Low,R14,US-07,Very high activity volume,Lead has 500+ activities in 90 days,"1. Sign in with high-volume lead
+2. Navigate to Lead Analysis
+3. View Activity section","1. All activities listed or paginated
+2. Correct counts per channel
+3. Performance acceptable (<3s per NFR1)
+4. No browser crash",,Not Run,"Lead with:
+500+ activities
+Mixed channels",Can Automate,Performance under load
+TC-070,AI Summary,Positive,High,R16.AC1,US-08,Sufficient lead data for AI summary,Lead has rich data (all fields populated),"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View AI summary section","1. Summary ≤120 words
+2. Every statement links to source field/record
+3. Only facts from lead data stated
+4. BFF called for AI generation (R-AI6)",,Not Run,leadId: lead-001 (complete),Can Automate,Grounded AI generation via BFF
+TC-071,AI Summary,Edge,Medium,R16.AC2 R-AI5,US-08,AI statement without source,AI generates statement that cannot be linked,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. BFF/SPA validator checks sources
+4. View AI summary","Statements without valid source links are NOT displayed
+Only grounded statements shown",,Not Run,AI output with unlinked statement,Can Automate,Validation logic
+TC-072,AI Summary,Edge,Medium,R16.AC3 R-AI2,US-08,Insufficient data for summary,Lead has only name and email,"1. Sign in with minimal lead
+2. Navigate to Lead Analysis
+3. View AI summary section","1. Message: ""Not enough data to summarize""
+2. No inferred facts
+3. No invented information
+4. Clear indication of insufficient data",,Not Run,"Lead with only:
+- lead_name
+- email",Can Automate,Insufficient data handling
+TC-073,AI Summary,Edge,Medium,R16,US-08,Exactly 120 words,AI generates 120-word summary,"1. Load analysis
+2. BFF generates AI summary
+3. View AI summary section","1. Summary displayed (at word limit)
+2. Word count: 120
+3. All content shown",,Not Run,AI output: 120 words,Can Automate,Exact limit validation
+TC-074,AI Summary,Edge,Medium,R16,US-08,121 words generated,AI generates 121-word summary,"1. Load analysis
+2. BFF generates AI summary over limit
+3. BFF/validator enforces limit","1. Summary truncated to ≤120 words OR
+2. Regenerated to meet limit
+3. Word limit enforced",,Not Run,AI output: 121 words,Can Automate,Over-limit handling
+TC-075,AI Summary,Positive,High,R-AI1,US-08,All statements grounded,Lead with data for AI,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View AI summary section
+4. Click each source link","Every claim cites valid source field/record from lead data
+All sources traceable",,Not Run,leadId: lead-001,Can Automate,Source validation
+TC-076,AI Summary,Edge,Medium,R-AI2,US-08,Missing data handling in AI,Lead missing title industry phone,"1. Sign in with partial lead
+2. Navigate to Lead Analysis
+3. View AI summary","1. Summary says what data is missing
+2. Does not infer or guess missing facts
+3. Explicit about data gaps",,Not Run,"Lead missing:
+- title
+- industry
+- phone",Can Automate,Missing field handling by AI
+TC-077,AI Summary,Positive,High,R-AI4 R-AI6,US-08,AI used for summary section,Valid lead,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Monitor network traffic
+4. View AI summary","1. BFF POST /v1/analysis/summary called
+2. BFF calls Bedrock server-side
+3. No browser→Bedrock calls
+4. AI section generated",,Not Run,leadId: lead-001,Can Automate,BFF AI invocation (R23 R-AI6)
+TC-078,Risks and Gaps,Positive,High,R17.AC1,US-08,Multiple risks present,Lead has: no owner no activity for 7 days,"1. Sign in with risky lead
+2. Navigate to Lead Analysis
+3. View Risks and gaps section","1. ""No owner"" risk listed with source
+2. ""Stalled engagement"" risk listed (7 days per Q2)
+3. Each grounded in data
+4. Sources linked",,Not Run,"Lead with:
+- owner: []
+- Last activity: 7+ days ago",Can Automate,7-day threshold per design.md §5.1
+TC-079,Risks and Gaps,Positive,Medium,R17.AC2,US-08,No risks found,Lead has owner recent activity complete data no duplicates,"1. Sign in with clean lead
+2. Navigate to Lead Analysis
+3. View Risks and gaps section","Message: ""No risks or gaps were found""
+Positive confirmation shown",,Not Run,"Lead with:
+- owner
+- Recent activity (<7 days)
+- Complete data
+- No duplicates",Can Automate,Clean lead handling
+TC-080,Risks and Gaps,Edge,Medium,R17.AC3,US-08,No activity ever,Lead created 30 days ago zero activities,"1. Sign in with no-activity lead
+2. Navigate to Lead Analysis
+3. View Risks and gaps section","1. Result stated based on data
+2. Not presented as confirmed fact beyond data
+3. May say ""No activity recorded""
+4. Appropriate cautionary language",,Not Run,"Lead:
+- created_date: 30 days ago
+- Activities: 0",Can Automate,No-activity messaging
+TC-081,Risks and Gaps,Edge,High,R17,US-08,Stalled at 7-day boundary,Last activity exactly 7 days ago,"1. Sign in with boundary lead
+2. Navigate to Lead Analysis
+3. View Risks and gaps section","""Stalled engagement"" risk listed
+7-day threshold met (Q2 confirmed)",,Not Run,"Lead:
+Last activity: exactly 7 days ago",Can Automate,Exact threshold validation (7 days)
+TC-082,Risks and Gaps,Edge,High,R17,US-08,Activity on day 6,Last activity 6 days ago,"1. Sign in with recent lead
+2. Navigate to Lead Analysis
+3. View Risks and gaps section","No ""Stalled engagement"" risk
+Threshold not reached (6 < 7 days)",,Not Run,"Lead:
+Last activity: 6 days ago",Can Automate,Below threshold validation
+TC-083,Risks and Gaps,Positive,Medium,R17,US-08,Missing critical data,Lead missing email phone company title,"1. Sign in with incomplete lead
+2. Navigate to Lead Analysis
+3. View Risks and gaps section","1. ""Missing data"" risk listed
+2. Lists: Email Phone Company Title
+3. All missing fields enumerated",,Not Run,"Lead missing:
+- email
+- phone
+- company
+- title",Can Automate,Missing field enumeration
+TC-084,Risks and Gaps,Positive,High,R17.AC4,US-08,Duplicate detection - email+phone heuristic,Lead X has email=test@example.com phone=555-1234; another org lead Y has same normalized email and phone; is_duplicate not in API,"1. Sign in
+2. DuplicateCheckService compares org leads
+3. Navigate to Lead Analysis
+4. View Risks and gaps","1. ""Possible duplicate"" risk listed
+2. Cites email and phone as sources
+3. References lead Y
+4. Heuristic Q3 path 2 applied",,Not Run,"Lead X:
+- email: test@example.com
+- phone: 555-1234
+Lead Y (duplicate):
+- email: TEST@EXAMPLE.COM
+- phone: (555) 1234",Can Automate,Q3 heuristic per design.md §5.2
+TC-085,Risks and Gaps,Positive,High,R-AI1,US-08,All risks grounded,Lead with risks,"1. Sign in with risky lead
+2. Navigate to Lead Analysis
+3. View Risks and gaps section","Each risk linked to source data
+No ungrounded risks shown
+Sources traceable",,Not Run,leadId: lead-001,Can Automate,Grounding validation
+TC-086,Risks and Gaps,Positive,High,R-AI4 R-AI6,US-08,AI used for Risks section,Valid lead,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Monitor network traffic","1. BFF POST /v1/analysis/risks called
+2. BFF calls Bedrock server-side
+3. No browser→Bedrock calls",,Not Run,leadId: lead-001,Can Automate,BFF AI invocation
+TC-087,Next Best Action,Positive,High,R18.AC1,US-09,Sufficient data for NBA suggestion,Lead has complete data and activity,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View Next best action section","1. Exactly one step from fixed list (Q4) displayed
+2. Reason linked to lead data
+3. Source citation included
+4. Accept/Dismiss buttons present",,Not Run,leadId: lead-001 (complete),Can Automate,Q4 fixed list validation
+TC-088,Next Best Action,Edge,Medium,R18.AC2 R-AI2,US-09,Insufficient data for NBA,Lead has only name and email,"1. Sign in with minimal lead
+2. Navigate to Lead Analysis
+3. View Next best action section","1. Message: ""Not enough data to suggest a step""
+2. No invented step outside fixed list
+3. Clear insufficient data indication",,Not Run,"Lead with only:
+- lead_name
+- email",Can Automate,Insufficient data handling
+TC-089,Next Best Action,Positive,High,R19.AC1,US-09,Accept next best action,Next best action displayed,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View suggested action
+4. Click ""Accept"" button","1. Decision ""accept"" recorded with:
+   - leadId
+   - suggestedActionId
+   - decidedAt (ISO-8601 UTC)
+   - userName
+2. Confirmation shown
+3. Stored in browser localStorage",,Not Run,"leadId: lead-001
+suggestedActionId: schedule_first_call",Can Automate,Q7 audit fields per design.md §5.4
+TC-090,Next Best Action,Positive,High,R19.AC2,US-09,Dismiss next best action,Next best action displayed,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View suggested action
+4. Click ""Dismiss"" button","1. Decision ""dismiss"" recorded with:
+   - leadId
+   - suggestedActionId
+   - decidedAt (ISO-8601 UTC)
+   - userName
+2. Confirmation shown
+3. Stored in browser localStorage",,Not Run,"leadId: lead-001
+suggestedActionId: send_follow_up_email",Can Automate,Q7 audit fields per design.md §5.4
+TC-091,Next Best Action,Negative,Medium,R19.AC3,US-09,Recording decision fails,Next best action displayed; storage fails,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Simulate storage failure
+4. Click Accept or Dismiss","Error message: ""Decision was not recorded""
+User informed of failure",,Not Run,"leadId: lead-001
+localStorage: failure",Can Automate,Storage error handling
+TC-092,Next Best Action,Positive,High,R18,US-09,Only steps from fixed list,Various lead scenarios,"1. Sign in with multiple leads
+2. Navigate to Lead Analysis for each
+3. View next best action
+4. Verify actionId","Every suggested step is from predefined list (Q4):
+- schedule_first_call
+- send_follow_up_email
+- qualify_gather_fields
+- mark_low_priority_nurture",,Not Run,"Multiple leads
+Various scenarios",Can Automate,Q4 fixed list per design.md §5.2
+TC-093,Next Best Action,Positive,High,R22.AC1,US-09,Data scope for AI,Rep signed in; lead X has data,"1. Sign in successfully
+2. Navigate to analysis for lead X
+3. Monitor BFF request
+4. View next best action","1. BFF receives only lead X's data
+2. Data from Lead Info API and Activities API
+3. Data retrieved with rep's session token
+4. Reason links to that data",,Not Run,leadId: lead-X,Can Automate,Data scoping validation
+TC-094,Next Best Action,Security,Critical,R22.AC2 NFR4,US-09,Sensitive fields excluded,Lead has gender email phone populated,"1. Sign in with complete lead
+2. Navigate to Lead Analysis
+3. Monitor BFF→Bedrock payload
+4. View next best action","1. Gender NOT in AI input
+2. Email NOT in AI input
+3. Phone NOT in AI input
+4. BFF deny-list applied before Bedrock",,Not Run,"Lead with:
+- gender: Male
+- email: test@example.com
+- phone: 555-1234",Can Automate,Q13 deny-list per design.md §5.5
+TC-095,Next Best Action,Edge,Medium,R22.AC3,US-09,No activity data for AI,Activities API returns no data or fails for lead X,"1. Sign in successfully
+2. Simulate Activities API failure
+3. Navigate to Lead Analysis
+4. View next best action","1. BFF/AI receives only lead fields (no activities)
+2. Section states missing activity data
+3. No inferred activity
+4. Decision based on available data only",,Not Run,"leadId: lead-X
+Activities: 0 or API failure",Can Automate,Partial data handling
+TC-096,Next Best Action,Security,Critical,R22.AC4 NFR4,US-09,Deny-list fields excluded (case-insensitive),Lead has gender email phone in various casings,"1. Sign in with lead having:
+   - GENDER: Male
+   - Email: test@example.com
+   - PHONE: 555-1234
+2. Navigate to Lead Analysis
+3. Monitor BFF→Bedrock payload","1. All variations of gender/email/phone excluded
+2. Case-insensitive deny-list matching
+3. BFF strips before Bedrock call
+4. Keys absent from model payload",,Not Run,"Lead with:
+- GENDER (uppercase)
+- Email (mixed case)
+- PHONE (uppercase)",Can Automate,Case-insensitive deny-list
+TC-097,Next Best Action,Positive,Medium,R-AI3 NFR8,US-09,Decision logged with metadata,User accepts or dismisses,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Accept or dismiss next action
+4. Check browser storage","Decision stored with:
+- leadId
+- decision (accept/dismiss)
+- suggestedActionId
+- decidedAt
+- userName",,Not Run,leadId: lead-001,Can Automate,Q7 metadata per design.md §5.4
+TC-098,Next Best Action,Positive,High,R-AI4 R-AI6,US-09,AI used for NBA section,Valid lead,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Monitor network traffic","1. BFF POST /v1/analysis/next-action called
+2. BFF calls Bedrock server-side
+3. No browser→Bedrock calls",,Not Run,leadId: lead-001,Can Automate,BFF AI invocation
+TC-099,Next Best Action,Positive,Medium,NFR8,US-09,Decision recording in browser storage,User accepts suggestion,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Accept next action
+4. Inspect localStorage","Decision recorded with:
+- timestamp
+- user (userName)
+- lead ID
+In browser localStorage",,Not Run,leadId: lead-001,Can Automate,Local storage audit
+TC-101,Performance,Performance,High,NFR2,US-07,Analysis freshness - 10 min,Lead data or activity changed 10 minutes ago,"1. Update lead data
+2. Wait 10 minutes
+3. Navigate to Lead Analysis","Analysis reflects recent changes
+Updated within 15 min window (NFR2)
+Cache refreshed",,Not Run,"leadId: lead-001
+Last change: 10 min ago",Can Automate,Cache TTL validation
+TC-102,Performance,Performance,High,NFR2,US-07,Stale cache - 20 min,Lead data or activity changed 20 minutes ago,"1. Update lead data
+2. Wait 20 minutes
+3. Navigate to Lead Analysis","1. Analysis updated (not stale cached data)
+2. Fresh data fetched
+3. Cache >15 min triggers refresh",,Not Run,"leadId: lead-001
+Last change: 20 min ago",Can Automate,Cache expiry validation
+TC-105,Security,Security,Critical,NFR3 R23,US-14,Token only in BFF session not browser JS,User signed in,"1. Sign in successfully
+2. Inspect browser DevTools Application tab
+3. Inspect localStorage sessionStorage IndexedDB
+4. Inspect JavaScript memory","1. PlayClay token NOT in localStorage
+2. NOT in sessionStorage
+3. NOT in IndexedDB
+4. NOT readable by JavaScript
+5. Only HttpOnly session cookie present",,Not Run,Authenticated session,Can Automate,R23 BFF architecture validation
+TC-107,Security,Security,Critical,NFR4 R22,US-09,No sensitive fields to AI,Lead has gender email phone,"1. Sign in with complete lead
+2. Navigate to Lead Analysis
+3. Monitor BFF→Bedrock payload","1. Gender NOT in AI model input
+2. Email NOT in AI model input
+3. Phone NOT in AI model input
+4. BFF applies deny-list before Bedrock",,Not Run,"Lead with:
+- gender
+- email
+- phone",Can Automate,Deny-list enforcement
+TC-108,Security,Security,High,NFR4 R22,US-09,All fields except deny-list sent to AI,AI sections generate,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. Monitor BFF AI requests","All retrieved lead/activity fields sent to BFF AI routes except:
+- gender
+- email
+- phone",,Not Run,leadId: lead-001,Can Automate,Field filtering validation
+TC-109,Security,Security,High,NFR5 R23,US-12,Lead data source - only BFF,Leads page loads,"1. Sign in successfully
+2. Navigate to Leads page
+3. Monitor network traffic","1. Browser calls only BFF /v1/leads
+2. BFF calls PlayClay Leads API server-side
+3. All lead data via BFF proxy",,Not Run,Network monitoring,Can Automate,BFF proxy validation
+TC-110,Security,Security,High,NFR5 R23,US-12,Activity data source - only BFF,Lead Details loads,"1. Sign in successfully
+2. Navigate to Lead Details
+3. Monitor network traffic","1. Browser calls only BFF /v1/activity
+2. BFF calls PlayClay Activity API server-side
+3. All activity data via BFF proxy",,Not Run,Network monitoring,Can Automate,BFF proxy validation
+TC-114,Determinism,Positive,Medium,NFR10,US-07,Snapshot deterministic,Same lead data same rules,"1. Load Lead Analysis
+2. View Snapshot
+3. Reload page
+4. View Snapshot again","Identical results every time
+Deterministic calculation
+No variation",,Not Run,leadId: lead-001,Can Automate,Covered by TC-051
+TC-115,Determinism,Positive,Medium,NFR10,US-07,Fit deterministic,Same lead data same ICP rules v1.0,"1. Load Lead Analysis
+2. View Fit score
+3. Reload page
+4. View Fit score again","Identical results every time
+Deterministic calculation
+No variation",,Not Run,leadId: lead-001,Can Automate,Covered by TC-058
+TC-116,Determinism,Positive,Medium,NFR10,US-07,Activity deterministic,Same activity data,"1. Load Lead Analysis
+2. View Activity trends
+3. Reload page
+4. View Activity trends again","Identical results every time
+Deterministic calculation
+No variation",,Not Run,leadId: lead-001,Can Automate,Time-based aggregation
+TC-117,Determinism,Positive,High,NFR10,US-07,No AI in computed sections,Snapshot Fit Activity sections,"1. Load Lead Analysis
+2. Monitor network traffic during rule section loads","1. Zero AI API calls for Snapshot
+2. Zero AI API calls for Fit
+3. Zero AI API calls for Activity
+4. All computed in browser JavaScript",,Not Run,leadId: lead-001,Can Automate,Network monitoring
+TC-119,Integration,Integration,Critical,Multiple,Multiple,Complete user journey - end to end,User has valid credentials,"1. Sign in with PlayClay credentials
+2. Navigate to Leads page and select lead
+3. View Lead Details
+4. Click Analyse lead button
+5. Review all 6 analysis sections
+6. Accept next best action
+7. Sign out","All steps complete successfully:
+1. Sign-in via BFF successful
+2. Leads list loaded via BFF
+3. Lead Details displayed
+4. Analysis page loads with 6 sections
+5. All sections render correctly
+6. Decision recorded in browser
+7. Sign-out successful
+Complete flow functional",,Not Run,End-to-end flow,Can Automate,Critical path validation
+TC-120,Integration,Integration,High,Multiple,US-10,Concurrent API failures,Multiple APIs unavailable,"1. Sign in successfully
+2. Simulate PlayClay Leads API failure
+3. Simulate Activities API failure
+4. Navigate through application","1. Each section handles errors independently
+2. Available sections still function (R21)
+3. Clear error messages for each failure
+4. No cascading failures",,Not Run,"Multiple API failures:
+- Leads API
+- Activities API",Can Automate,Fault isolation
+TC-121,Integration,AI Validation,High,R-AI1 R-AI5,US-08,AI statement validation,AI sections generate,"1. Sign in successfully
+2. Navigate to Lead Analysis
+3. View all AI sections
+4. Verify source links","1. All statements have valid source citations
+2. Unlinked statements absent
+3. Citations traceable to actual lead data
+4. BFF validator enforced",,Not Run,leadId: lead-001,Can Automate,Source link verification
+TC-122,Integration,AI Validation,High,R-AI2,US-08,AI insufficient data handling,Leads with minimal data,"1. Sign in with minimal lead
+2. Navigate to Lead Analysis
+3. View AI sections","1. Sections state insufficient data
+2. No inferred facts
+3. No assumptions presented as facts
+4. Clear messaging",,Not Run,"Lead with:
+- lead_name
+- email only",Can Automate,Minimal data handling
+TC-123,Security,Security,Critical,Multiple,Multiple,SQL injection attempt,Sign-in page,"1. Navigate to sign-in page
+2. Enter username: admin' OR '1'='1
+3. Enter password: anything
+4. Click Sign In","1. Input treated as literal string
+2. Sign-in fails (invalid credentials)
+3. No data exposed
+4. No SQL injection vulnerability",,Not Run,"Malicious input:
+username: admin' OR '1'='1",Can Automate,Injection prevention
+TC-124,Security,Security,Critical,Multiple,Multiple,XSS attempt in lead data,Lead name contains script tags,"1. Load lead with name: <script>alert('xss')</script>
+2. Display on Leads page
+3. Display on Lead Details
+4. Display in Analysis","1. Script tags displayed as text
+2. Script NOT executed
+3. HTML escaped in Angular templates
+4. No XSS vulnerability",,Not Run,"lead_name: ""<script>alert('xss')</script>""",Can Automate,XSS prevention
+TC-125,Security,Edge,Medium,Multiple,Multiple,Very long input strings,Sign-in form,"1. Navigate to sign-in page
+2. Enter username with 10000 characters
+3. Submit form","1. Input validated
+2. Error shown or input truncated
+3. No crash or hang
+4. Application remains functional",,Not Run,Username: 10000 chars,Can Automate,Input validation
+TC-131,Authentication,Positive,High,R1 R23,US-01,Sign-in with correct Login API fields via BFF,Sign-in page displayed,"1. Navigate to sign-in page
+2. Enter credentials
+3. Submit form
+4. Monitor BFF request to PlayClay","BFF POST to PlayClay Login includes:
+- userName
+- password
+- appName: ""PlayClay""
+- channel: ""Web""
+BFF stores cognitoToken and organizationId in server session
+HttpOnly cookie set for browser",,Not Run,"userName: <QA_USER>
+password: <QA_PASSWORD>
+BFF request monitoring",Can Automate,BFF Login proxy per design.md §6.2.1
+TC-132,Authentication,Negative,High,R2.AC1,US-01,Display PlayClay statusDescription on failed sign-in,Sign-in page; Auth Service returns statusCode ≠ 1000 via BFF,"1. Navigate to sign-in page
+2. Enter invalid credentials
+3. Submit form
+4. BFF receives error from PlayClay","1. BFF maps PlayClay error
+2. Error message displays exact statusDescription from Login API response (Q5)
+3. User remains on sign-in page
+4. No token stored",,Not Run,"statusCode: 1001
+statusDescription: ""Invalid credentials""",Can Automate,Q5 error mapping per design.md §5.3
+TC-138,Leads,Positive,High,R5.AC4,US-03,Client-side filter by lead name,User on Leads page; multiple leads listed,"1. Navigate to Leads page
+2. Enter ""John"" in name filter
+3. Click search/apply","1. Only leads with ""John"" in name displayed
+2. Filtered on current result set (client-side per design.md §6.2.2)
+3. Other leads hidden",,Not Run,"Leads with:
+- John Doe
+- Jane Smith
+- John Johnson
+Filter: ""John""",Can Automate,Client-side filtering per design.md §6.2.2
+TC-139,Leads,Positive,High,R5.AC4,US-03,Client-side filter by company name,User on Leads page; multiple leads listed,"1. Navigate to Leads page
+2. Enter ""Acme"" in company filter
+3. Click search/apply","1. Only leads with ""Acme"" in company displayed
+2. Filtered on current result set (client-side per design.md §6.2.2)
+3. Other companies hidden",,Not Run,"Leads with:
+- Acme Corp
+- Tech Inc
+- Acme Ltd
+Filter: ""Acme""",Can Automate,Client-side filtering per design.md §6.2.2
+TC-140,Leads,Positive,High,R5.AC4,US-03,Combined name and company filters,User on Leads page; multiple leads listed,"1. Navigate to Leads page
+2. Enter name ""John"" and company ""Acme""
+3. Click search/apply","1. Only leads matching BOTH name AND company filters displayed
+2. Combined filter logic applied
+3. Correct lead(s) shown",,Not Run,"Leads:
+- John Doe at Acme Corp (match)
+- John Smith at Tech Inc (no match)
+- Jane Doe at Acme Corp (no match)
+Filters: name=""John"" company=""Acme""",Can Automate,Combined filtering
+TC-141,Leads,Negative,High,R7.AC2,US-03,Display PlayClay statusDescription on Leads API error,User signed in; Leads API returns statusCode ≠ 1000 via BFF,"1. Sign in successfully
+2. Simulate PlayClay Leads API error
+3. Navigate to Leads page","1. BFF receives error from PlayClay
+2. Error message displays statusDescription from API response (Q5)
+3. Example: ""Organization has no access to leads""
+4. No lead rows displayed",,Not Run,"statusCode: 1003
+statusDescription: ""Organization has no access to leads""",Can Automate,Q5 error mapping per design.md §5.3
+TC-142,Lead Details,Negative,High,R8.AC3,US-05,Display PlayClay statusDescription on Activities API error,User signed in; lead exists; Activities API returns statusCode ≠ 1000,"1. Sign in successfully
+2. Navigate to Lead Details
+3. BFF receives Activities API error","1. Lead fields displayed
+2. Timeline shows statusDescription from Activities API response when available (Q5)
+3. No activities shown
+4. Page remains functional",,Not Run,"leadId: lead-001
+Activities statusCode: 1500",Can Automate,Q5 error mapping
+TC-150,Risks and Gaps,Positive,High,R17.AC4,US-08,Duplicate detection via email+phone heuristic - normalized match,Lead X: email=test@example.com phone=555-1234; Lead Y (org): email=TEST@EXAMPLE.COM phone=(555) 1234; is_duplicate NOT in API,"1. Sign in
+2. DuplicateCheckService compares org leads per design.md §5.2
+3. Normalize email (lowercase trim) and phone (digits only)
+4. Navigate to Lead Analysis for Lead X
+5. View Risks and gaps","1. ""Possible duplicate"" risk listed
+2. Cites email and phone as sources
+3. References Lead Y as potential duplicate
+4. Q3 path 2 heuristic applied
+5. Normalization rules applied per design.md §5.2",,Not Run,"Lead X:
+- email: test@example.com
+- phone: 555-1234
+Lead Y:
+- email: TEST@EXAMPLE.COM (normalized: test@example.com)
+- phone: (555) 1234 (normalized: 5551234)
+Both in same org",Can Automate,Q3 heuristic with normalization per design.md §5.2
+TC-151,Risks and Gaps,Edge,High,R17.AC5,US-08,No duplicate check when email or phone missing,Lead X missing email; is_duplicate NOT in API,"1. Sign in with lead missing email
+2. Navigate to Lead Analysis
+3. View Risks and gaps","1. No email+phone duplicate heuristic applied (Q3 path 2 requires BOTH)
+2. Lead needs both fields per design.md §5.2
+3. Other risks may be listed
+4. No false duplicate detection",,Not Run,"Lead X with:
+- phone: 555-1234
+Missing:
+- email",Can Automate,Heuristic requirement per design.md §5.2
+TC-153,Security,Security,Critical,NFR3 R23,US-14,Token in BFF session only not in browser persistent storage,User signs in,"1. Sign in successfully via BFF
+2. BFF stores token in server session
+3. Inspect all browser storage mechanisms
+4. Inspect JavaScript application memory","1. PlayClay cognitoToken in BFF server session only
+2. HttpOnly session cookie in browser (opaque session ID)
+3. Token NOT in browser localStorage
+4. NOT in sessionStorage
+5. NOT in IndexedDB
+6. NOT readable by JavaScript
+7. Token cleared on sign-out/session end",,Not Run,Authenticated session,Can Automate,BFF session architecture per design.md §3
+TC-157,Integration,Integration,High,NFR5 R23,US-12 US-13,Typed BFF API clients with statusCode=1000 handling and security gates,PR with application code; API contracts documented,"1. Review BFF API contracts per design.md §6.2.3
+2. Run build
+3. Run security gates
+4. Test BFF client calls","1. BFF routes handle PlayClay statusCode=1000 for success
+2. Non-success (statusCode ≠ 1000) exposes statusDescription to SPA
+3. Typed TypeScript interfaces for BFF↔SPA
+4. Secret scan passes (no tokens/keys in Angular)
+5. Gender/email/phone deny-list checks pass
+6. Per US-12.AC1 and US-13.AC1",,Not Run,"BFF routes:
+- /v1/auth/login
+- /v1/leads
+- /v1/activity
+- /v1/analysis/*",Can Automate,US-12/US-13 enabler validation

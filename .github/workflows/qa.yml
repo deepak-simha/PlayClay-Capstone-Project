@@ -1,0 +1,249 @@
+# QA suite (qa/). Does not build, deploy or change the developers' pipeline (ci-cd.yml).
+#   intercept   : built SPA + Playwright-simulated BFF (every PR / push)
+#   integration : built SPA + developers' real BFF + QA fake PlayClay (every PR / push)
+#   staging     : deployed GitHub Pages SPA + simulated BFF (after "CI/CD (staging)" succeeds)
+#   dev         : real hosted app (manual run; environment "dev")
+name: QA suite
+
+on:
+  pull_request:
+  push:
+    branches: [main, feature/capstone-complete-adr13-ui-ci]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "What to test"
+        type: choice
+        options: [intercept, integration, staging, dev]
+        default: intercept
+  workflow_run:
+    workflows: ["CI/CD (staging)"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  QA_TIMEOUT_WAIT_S: "35"
+  QA_PERF_RUNS: "10"
+  FORCE_COLOR: "0"
+
+jobs:
+  mock:
+    name: QA ${{ matrix.mode }}
+    if: >-
+      github.event_name == 'pull_request' || github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.target == 'intercept' || inputs.target == 'integration'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.target)) || fromJSON('["intercept","integration"]') }}
+    defaults:
+      run:
+        working-directory: qa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: qa/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install QA tools
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          npm ci --no-audit --no-fund
+      - name: Generate synthetic data and oracle results
+        run: python test-data/gen_test_data.py
+      - name: Build QA copy of the SPA (developer folders stay untouched)
+        run: python automation/tools/prepare_app.py spa
+      - name: Prepare QA copy of the BFF
+        if: matrix.mode == 'integration'
+        run: python automation/tools/prepare_app.py bff
+      - name: Run tests (${{ matrix.mode }})
+        id: tests
+        continue-on-error: true
+        working-directory: qa/automation
+        run: python tools/run_suite.py --mode ${{ matrix.mode }}
+      - name: Planted-bug check (intercept only)
+        id: mutation
+        if: matrix.mode == 'intercept'
+        continue-on-error: true
+        working-directory: qa/automation
+        env:
+          MOCK_BUGS: all
+        run: python tools/mutation_check.py
+      - name: Traceability (fail on gap)
+        id: trace
+        if: always()
+        continue-on-error: true
+        working-directory: qa/automation
+        run: |
+          python tools/traceability.py --fail-on-gap --modes ${{ matrix.mode }}
+          python tools/build_manual_xlsx.py
+      - name: Allure single-file report
+        if: always()
+        run: npx allure generate reports/allure-results/${{ matrix.mode }} --config allurerc.mjs --clean
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "# QA ${{ matrix.mode }}"
+            cat reports/traceability/summary.md 2>/dev/null || echo "No traceability summary."
+            if [ -f reports/mutation/mutation-report.md ]; then echo; cat reports/mutation/mutation-report.md; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-reports-${{ matrix.mode }}
+          path: |
+            qa/reports
+            !qa/reports/allure-results/mutant*
+          retention-days: 14
+      - name: Result
+        if: always()
+        run: |
+          echo "tests=${{ steps.tests.outcome }} mutation=${{ steps.mutation.outcome }} traceability=${{ steps.trace.outcome }}"
+          test "${{ steps.tests.outcome }}" = "success"
+          test "${{ steps.trace.outcome }}" = "success"
+          test "${{ steps.mutation.outcome }}" != "failure"
+
+  staging:
+    name: QA staging (deployed SPA)
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'staging')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: qa
+    env:
+      APP_URL: ${{ vars.QA_SPA_URL }}
+      QA_BFF_URL: ${{ vars.QA_SPA_BFF_URL || 'http://localhost:3000' }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        working-directory: .
+        run: |
+          if [ -z "${APP_URL}" ]; then
+            echo "Skipped: repository variable QA_SPA_URL is not set (GitHub Pages URL of the SPA)." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif ! curl -fsS -o /dev/null --max-time 20 "${APP_URL}"; then
+            echo "Skipped: QA_SPA_URL is not reachable." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: qa/requirements.txt
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          node-version: "20"
+      - name: Install, generate data, run intercept tests on the deployed SPA
+        if: steps.cfg.outputs.run == 'true'
+        id: tests
+        continue-on-error: true
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          npm ci --no-audit --no-fund
+          python test-data/gen_test_data.py
+          cd automation && python tools/run_suite.py --mode staging
+      - name: Traceability, report, summary
+        if: always() && steps.cfg.outputs.run == 'true'
+        run: |
+          (cd automation && python tools/traceability.py --modes staging) || true
+          npx allure generate reports/allure-results/staging --config allurerc.mjs --clean || true
+          cat reports/traceability/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.cfg.outputs.run == 'true'
+        with:
+          name: qa-reports-staging
+          path: qa/reports
+          retention-days: 14
+      - name: Result
+        if: always() && steps.cfg.outputs.run == 'true'
+        run: test "${{ steps.tests.outcome }}" = "success"
+
+  dev:
+    name: QA dev (real hosted app)
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: dev
+    defaults:
+      run:
+        working-directory: qa
+    env:
+      APP_URL: ${{ vars.QA_APP_URL }}
+      QA_BFF_URL: ${{ vars.QA_BFF_URL }}
+      QA_USER: ${{ secrets.QA_USER }}
+      QA_PASSWORD: ${{ secrets.QA_PASSWORD }}
+    steps:
+      - name: Check configuration
+        id: cfg
+        working-directory: .
+        run: |
+          if [ -z "${APP_URL}" ] || [ -z "${QA_USER}" ] || [ -z "${QA_PASSWORD}" ]; then
+            echo "BLOCKED: BFF staging host (Q18). Set variable QA_APP_URL (and QA_BFF_URL) and secrets QA_USER / QA_PASSWORD in environment 'dev'." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.run == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: qa/requirements.txt
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          node-version: "20"
+      - name: Install, generate data, run dev tests
+        if: steps.cfg.outputs.run == 'true'
+        id: tests
+        continue-on-error: true
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          npm ci --no-audit --no-fund
+          python test-data/gen_test_data.py
+          cd automation && python tools/run_suite.py --mode dev
+      - name: Traceability, report, summary
+        if: always() && steps.cfg.outputs.run == 'true'
+        run: |
+          (cd automation && python tools/traceability.py --modes dev) || true
+          npx allure generate reports/allure-results/dev --config allurerc.mjs --clean || true
+          cat reports/traceability/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.cfg.outputs.run == 'true'
+        with:
+          name: qa-reports-dev
+          path: qa/reports
+          retention-days: 14
+      - name: Result
+        if: always() && steps.cfg.outputs.run == 'true'
+        run: test "${{ steps.tests.outcome }}" = "success"

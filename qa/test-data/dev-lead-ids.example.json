@@ -1,0 +1,11 @@
+{
+  "_comment": "Copy to dev-lead-ids.json (git-ignored) and replace each value with the _id of a dev record that matches the scenario. Unmapped scenarios skip as BLOCKED. Never put names, e-mails or other personal data here; ids only.",
+  "complete": "<dev lead _id with all fields and activities>",
+  "missing_email_rating": "<dev lead _id without email and rating>",
+  "no_owner_stalled": "<dev lead _id with no owner and last activity 8+ days ago>",
+  "no_activity": "<dev lead _id with no activities>",
+  "minimal": "<dev lead _id with only name and email>",
+  "status_working": "<dev lead _id with status Working>",
+  "upcoming_activity": "<dev lead _id with a future open activity>",
+  "xss_name": "<dev lead _id whose name contains markup, if one exists>"
+}
