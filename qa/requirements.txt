@@ -1,0 +1,13 @@
+# QA suite. Pinned versions install on Python 3.12 (CI) and 3.14 (local).
+pytest==9.2.0
+pytest-playwright==0.10.0
+playwright==1.66.1
+allure-pytest==2.16.2
+allure-python-commons==2.16.2
+axe-playwright-python==0.1.10
+pandas==3.1.2
+numpy==2.5.5
+Faker==40.83.0
+openpyxl==3.1.5
+greenlet==3.5.6
+python-dateutil==4.0.0

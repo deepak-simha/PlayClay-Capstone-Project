@@ -1,0 +1,14 @@
+# QA local and generated files (never committed)
+.venv/
+venv/
+reports/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+test-data/generated/
+test-data/dev-lead-ids.json
+.work/
+*.log
+.env
+.env.*
