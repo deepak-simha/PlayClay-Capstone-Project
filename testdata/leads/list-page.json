@@ -1,0 +1,30 @@
+{
+  "seedId": "playclay-capstone-synthetic-v1",
+  "statusCode": 1000,
+  "statusDescription": "Success",
+  "total": 2,
+  "records": [
+    {
+      "_id": "synth-lead-001",
+      "lead_name": "Sam Draft",
+      "company": "Acme Synthetic Co",
+      "email": "sam.draft@example.test",
+      "phone": "+1-555-0100",
+      "enquiry_source": "Email",
+      "lead_status": "New",
+      "owner": [{ "owner_name": "Rep Synthetic" }],
+      "created_date": "2026-12-15T15:18:33.597Z"
+    },
+    {
+      "_id": "synth-lead-002",
+      "lead_name": "Meera Pillai",
+      "company": "CareWell Synthetic",
+      "email": "meera.pillai@example.test",
+      "phone": "",
+      "enquiry_source": "Web",
+      "lead_status": "Open",
+      "owner": [{ "owner_name": "Rep Synthetic" }],
+      "created_date": "2026-12-10T09:00:00.000Z"
+    }
+  ]
+}

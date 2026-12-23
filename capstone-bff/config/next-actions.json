@@ -1,0 +1,13 @@
+{
+  "version": "1.0",
+  "actions": [
+    { "id": "schedule_first_call", "label": "Schedule first call" },
+    {
+      "id": "send_follow_up_email",
+      "label": "Send follow-up email",
+      "note": "Category only; no draft email body"
+    },
+    { "id": "qualify_gather_fields", "label": "Qualify lead / gather missing fields" },
+    { "id": "mark_low_priority_nurture", "label": "Mark as low priority / nurture" }
+  ]
+}

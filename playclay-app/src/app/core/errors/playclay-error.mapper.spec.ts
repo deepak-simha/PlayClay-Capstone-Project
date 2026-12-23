@@ -31,4 +31,11 @@ describe('PlayClayErrorMapper', () => {
     const mapped = PlayClayErrorMapper.fromHttp(err);
     expect(mapped.message).toContain('Unable to reach');
   });
+
+  it('fromHttp maps TimeoutError to the unreachable message (DEF-004)', () => {
+    const err = new Error('Timeout has occurred');
+    err.name = 'TimeoutError';
+    const mapped = PlayClayErrorMapper.fromHttp(err);
+    expect(mapped.message).toBe('Unable to reach the service');
+  });
 });

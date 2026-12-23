@@ -2,39 +2,35 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
-import { AuthService } from './auth.service';
 import { environment } from '../../../environments/environment';
+import { AuthService } from './auth.service';
 
-function isPlayClayUrl(url: string): boolean {
-  return (
-    url.startsWith(environment.playclayLeadsUrl) ||
-    url.startsWith(environment.playclayActivityUrl) ||
-    url.startsWith(environment.playclayLoginUrl)
-  );
+function isBffUrl(url: string): boolean {
+  const base = environment.bffBaseUrl.replace(/\/$/, '');
+  return Boolean(base) && url.startsWith(base);
 }
 
 /**
- * Attaches in-memory PlayClay token to Leads/Activity calls.
- * On HTTP 401 from PlayClay (except login), clears session and routes to sign-in (T5 / R3).
+ * Sends cookies on Capstone BFF calls. On HTTP 401 (except login), clears
+ * local session and routes to sign-in (T5 / R3 / ADR-13).
  */
 export const playclayAuthInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  const token = auth.getToken();
 
   let outgoing = req;
-  const isLogin = req.url.startsWith(environment.playclayLoginUrl);
-
-  if (token && isPlayClayUrl(req.url) && !isLogin && !req.headers.has('authorization')) {
-    outgoing = req.clone({ setHeaders: { authorization: token } });
+  if (isBffUrl(req.url) && !req.withCredentials) {
+    outgoing = req.clone({ withCredentials: true });
   }
+
+  const isLogin = req.url.includes('/v1/auth/login');
 
   return next(outgoing).pipe(
     catchError((err: unknown) => {
       if (
         err instanceof HttpErrorResponse &&
         err.status === 401 &&
-        isPlayClayUrl(req.url) &&
+        isBffUrl(req.url) &&
         !isLogin
       ) {
         auth.logout();

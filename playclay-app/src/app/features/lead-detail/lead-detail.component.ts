@@ -1,5 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LeadDetailFacade } from '../../core/api/lead-detail.facade';
 import { AuthService } from '../../core/auth/auth.service';
 import { PlayClayApiError } from '../../core/errors/playclay-api.error';
@@ -20,6 +20,8 @@ import {
   leadEnquirySource,
   leadOwnerDisplay,
 } from '../../core/models/lead.model';
+import { parseUtcInstant, utcCalendarDaysAgo } from '../../core/models/utc-calendar';
+import { AppShellComponent } from '../../shared/app-shell.component';
 
 const STATUS_PATH = ['New', 'Open', 'Working', 'Converted', 'Not Converted'] as const;
 
@@ -53,49 +55,43 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
 @Component({
   selector: 'app-lead-detail',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, AppShellComponent],
   template: `
-    <header class="shell">
-      <strong>PlayClay</strong>
-      <span class="user">{{ userName }}</span>
-      <button type="button" (click)="signOut()">Sign out</button>
-    </header>
-
-    <section class="page">
+    <app-shell [userName]="userName">
       @if (loading()) {
-        <p class="status">Loading lead…</p>
+        <p class="pc-status">Loading lead…</p>
       } @else if (errorMessage()) {
-        <p class="error" role="alert">{{ errorMessage() }}</p>
+        <p class="pc-error" role="alert">{{ errorMessage() }}</p>
         <a routerLink="/leads">Back to leads</a>
       } @else if (lead()) {
-        <nav class="crumbs" aria-label="Breadcrumb">
+        <nav class="pc-crumbs" aria-label="Breadcrumb">
           <a routerLink="/leads">Leads</a>
           <span aria-hidden="true">›</span>
           <span>{{ nameOf(lead()!) }}</span>
         </nav>
 
-        <div class="header-card">
+        <div class="header-card pc-surface">
           <div class="avatar" aria-hidden="true">{{ initials(lead()!) }}</div>
           <div class="header-main">
             <div class="name-row">
               <h1>{{ nameOf(lead()!) }}</h1>
               @if (blank(lead()!.lead_status)) {
-                <span class="badge" [attr.data-status]="blank(lead()!.lead_status)">{{
+                <span class="pc-badge" [attr.data-status]="blank(lead()!.lead_status)">{{
                   blank(lead()!.lead_status)
                 }}</span>
               }
-            </div>
-            <p class="meta">
               @if (blank(lead()!.company)) {
-                <span>{{ blank(lead()!.company) }}</span>
+                <span class="company">{{ blank(lead()!.company) }}</span>
               }
-              @if (ownerOf(lead()!)) {
-                <span>Owner {{ ownerOf(lead()!) }}</span>
-              }
-            </p>
+            </div>
           </div>
           <div class="actions">
-            <a class="primary" [routerLink]="['/leads', leadId, 'analysis']">Analyse lead</a>
+            <span class="owner-label"
+              >Lead Owner: {{ ownerOf(lead()!) || 'No owner' }}</span
+            >
+            <a class="pc-btn pc-btn-primary primary" [routerLink]="['/leads', leadId, 'analysis']"
+              >Analyse lead</a
+            >
           </div>
         </div>
 
@@ -111,35 +107,30 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
         </ol>
 
         <div class="tiles">
-          <article>
+          <article class="pc-surface">
             <h2>Status</h2>
             <p class="tile-value">{{ blank(lead()!.lead_status) || '—' }}</p>
-            <p class="tile-sub">{{ sourceSubtitle(lead()!) }}</p>
           </article>
-          <article>
-            <h2>Days as lead</h2>
+          <article class="pc-surface">
+            <h2>Days as Lead</h2>
             <p class="tile-value">{{ daysAsLead(lead()!) }}</p>
-            <p class="tile-sub">since {{ createdOf(lead()!) || '—' }}</p>
           </article>
-          <article>
-            <h2>Expected revenue</h2>
+          <article class="pc-surface">
+            <h2>Expected Revenue</h2>
             <p class="tile-value">{{ revenueDisplay(lead()!) }}</p>
-            <p class="tile-sub">{{ revenueSub(lead()!) }}</p>
           </article>
-          <article>
-            <h2>Open activities</h2>
+          <article class="pc-surface">
+            <h2>Open Activities</h2>
             <p class="tile-value">{{ openCount() }}</p>
-            <p class="tile-sub">still to do</p>
           </article>
-          <article>
-            <h2>Last activity</h2>
-            <p class="tile-value">{{ lastActivityLabel() }}</p>
-            <p class="tile-sub">{{ lastActivityType() }}</p>
+          <article class="pc-surface">
+            <h2>Last Activity</h2>
+            <p class="tile-value small">{{ lastActivityLabel() }}</p>
           </article>
         </div>
 
         <div class="columns">
-          <aside class="about">
+          <aside class="about pc-surface">
             <h2>About</h2>
             <dl>
               @for (field of visibleAboutFields(lead()!); track field.label) {
@@ -150,23 +141,28 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
               }
             </dl>
             @if (emptyAboutCount(lead()!) > 0) {
-              <button type="button" class="linkish" (click)="showEmpty.set(!showEmpty())">
-                {{ showEmpty() ? 'Hide empty fields' : 'Show empty fields' }}
+              <button type="button" class="pc-link-accent" (click)="showEmpty.set(!showEmpty())">
+                {{
+                  showEmpty()
+                    ? 'Hide empty fields'
+                    : 'Show ' + emptyAboutCount(lead()!) + ' more fields'
+                }}
               </button>
             }
           </aside>
 
-          <section class="timeline">
+          <section class="timeline pc-surface">
             <div class="tabs">
               <span class="tab active">Timeline</span>
               <span class="tab">Activities ({{ activities().length }})</span>
             </div>
 
             @if (activityError()) {
-              <p class="error strip" role="alert">{{ activityError() }}</p>
-            } @else if (timeline().length === 0) {
-              <p class="status">No activity yet</p>
+              <p class="pc-error strip" role="alert">{{ activityError() }}</p>
             } @else {
+              @if (activities().length === 0) {
+                <p class="pc-status">No activity yet</p>
+              }
               @for (group of timelineGroups(); track group.month) {
                 <h3 class="month">{{ group.month }}</h3>
                 <ul class="entries">
@@ -186,7 +182,7 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
             }
           </section>
 
-          <aside class="next-up">
+          <aside class="next-up pc-surface">
             <h2>Next up</h2>
             @if (nextUp()) {
               <article class="next-card">
@@ -194,83 +190,46 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
                 <p>{{ activitySummaryLine(nextUp()!) }}</p>
               </article>
             } @else {
-              <p class="status">Nothing scheduled.</p>
+              <p class="pc-status">Nothing scheduled.</p>
             }
           </aside>
         </div>
       }
-    </section>
+    </app-shell>
   `,
   styles: [
     `
       :host {
         display: block;
-        min-height: 100vh;
-        background: #f5f7fb;
-        font-family: 'Segoe UI', system-ui, sans-serif;
-        color: #1a1a1a;
       }
-      .shell {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-        padding: 0.75rem 1.5rem;
-        background: #111;
-        color: #fff;
+      :host ::ng-deep .pc-page {
+        padding-top: 1rem;
+        padding-bottom: 1.25rem;
       }
-      .user {
-        margin-left: auto;
-        opacity: 0.85;
-        font-size: 0.9rem;
-      }
-      .shell button {
-        background: transparent;
-        border: 1px solid #fff;
-        color: #fff;
-        padding: 0.35rem 0.75rem;
-        border-radius: 4px;
-        cursor: pointer;
-      }
-      .page {
-        padding: 1.25rem 1.75rem 2.5rem;
-        max-width: 1200px;
-        margin: 0 auto;
-      }
-      .crumbs {
-        display: flex;
-        gap: 0.5rem;
-        align-items: center;
-        margin-bottom: 1rem;
-        color: #5b6577;
-        font-size: 0.9rem;
-      }
-      .crumbs a {
-        color: #1a4db3;
-        text-decoration: none;
+      :host ::ng-deep .pc-crumbs {
+        margin-bottom: 0.65rem;
       }
       .header-card {
         display: flex;
-        gap: 1rem;
+        gap: 0.85rem;
         align-items: center;
         flex-wrap: wrap;
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 1rem 1.25rem;
-        margin-bottom: 1rem;
+        padding: 0.85rem 1.1rem;
+        margin-bottom: 0.75rem;
       }
       .avatar {
-        width: 3rem;
-        height: 3rem;
-        border-radius: 50%;
-        background: #1a1a1a;
+        width: 3.25rem;
+        height: 3.25rem;
+        border-radius: 10px;
+        background: var(--pc-color-navy);
         color: #fff;
         display: grid;
         place-items: center;
         font-weight: 700;
+        font-size: 1.1rem;
       }
       .header-main {
-        flex: 1 1 16rem;
+        flex: 1 1 12rem;
       }
       .name-row {
         display: flex;
@@ -280,93 +239,81 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
       }
       h1 {
         margin: 0;
-        font-size: 1.6rem;
+        font-size: 1.55rem;
+        font-family: var(--pc-font-display);
+        color: var(--pc-color-navy);
+        letter-spacing: -0.02em;
       }
-      .meta {
-        margin: 0.35rem 0 0;
-        color: #5b6577;
-        display: flex;
-        gap: 1rem;
-        flex-wrap: wrap;
-      }
-      .badge {
-        display: inline-block;
-        padding: 0.15rem 0.55rem;
-        border-radius: 999px;
-        background: #d9f3ef;
-        color: #0f6b5c;
-        font-size: 0.8rem;
-        font-weight: 600;
+      .company {
+        color: var(--pc-color-ink-muted);
+        font-size: 0.95rem;
       }
       .actions {
         margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
       }
-      .primary {
-        display: inline-block;
-        padding: 0.55rem 1rem;
-        border-radius: 6px;
-        background: #1a4db3;
-        color: #fff;
-        font-weight: 600;
-        text-decoration: none;
+      .owner-label {
+        font-size: 0.88rem;
+        color: var(--pc-color-ink-muted);
       }
       .status-path {
-        list-style: none;
         display: flex;
         flex-wrap: wrap;
-        gap: 0.35rem;
+        gap: 0.4rem;
+        list-style: none;
+        margin: 0 0 0.75rem;
         padding: 0;
-        margin: 0 0 1rem;
       }
       .status-path li {
-        padding: 0.45rem 0.85rem;
-        background: #e8eef5;
-        color: #5b6577;
-        border-radius: 4px;
-        font-size: 0.85rem;
+        padding: 0.3rem 0.7rem;
+        border-radius: var(--pc-radius-pill);
+        border: 1px solid var(--pc-color-border);
+        color: var(--pc-color-ink-muted);
+        font-size: 0.78rem;
         font-weight: 600;
       }
       .status-path li.reached {
-        background: #c9d7f5;
-        color: #1a4db3;
+        border-color: var(--pc-color-border-strong);
+        color: var(--pc-color-ink);
       }
       .status-path li.current {
-        background: #1a4db3;
+        background: var(--pc-color-navy);
+        border-color: var(--pc-color-navy);
         color: #fff;
       }
       .tiles {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-        gap: 0.75rem;
-        margin-bottom: 1.25rem;
+        grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+        gap: 0.55rem;
+        margin-bottom: 0.75rem;
       }
       .tiles article {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 0.85rem 1rem;
+        padding: 0.7rem 0.85rem;
       }
       .tiles h2 {
         margin: 0;
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         letter-spacing: 0.04em;
         text-transform: uppercase;
-        color: #5b6577;
+        color: var(--pc-color-ink-muted);
       }
       .tile-value {
-        margin: 0.35rem 0 0.15rem;
-        font-size: 1.35rem;
+        margin: 0.3rem 0 0;
+        font-size: 1.25rem;
         font-weight: 700;
+        color: var(--pc-color-navy);
       }
-      .tile-sub {
-        margin: 0;
-        color: #6b7280;
-        font-size: 0.85rem;
+      .tile-value.small {
+        font-size: 0.98rem;
       }
       .columns {
         display: grid;
         grid-template-columns: minmax(12rem, 0.9fr) minmax(18rem, 1.6fr) minmax(12rem, 0.9fr);
-        gap: 1rem;
+        gap: 0.65rem;
+        align-items: start;
       }
       @media (max-width: 900px) {
         .columns {
@@ -376,66 +323,71 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
       .about,
       .timeline,
       .next-up {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 1rem;
+        padding: 0.85rem 1rem;
+      }
+      .about h2,
+      .timeline .tabs,
+      .next-up h2 {
+        margin: 0 0 0.55rem;
       }
       .about h2,
       .next-up h2 {
-        margin: 0 0 0.75rem;
-        font-size: 0.8rem;
-        letter-spacing: 0.04em;
-        text-transform: uppercase;
-        color: #5b6577;
+        font-size: 0.95rem;
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--pc-color-navy);
+        font-family: var(--pc-font-display);
       }
       dl {
         margin: 0;
       }
       dl div {
-        margin-bottom: 0.65rem;
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.4rem 0;
+        border-bottom: 1px solid var(--pc-color-border);
+      }
+      dl div:last-of-type {
+        border-bottom: none;
       }
       dt {
-        font-size: 0.75rem;
-        color: #6b7280;
+        font-size: 0.88rem;
+        color: var(--pc-color-ink-muted);
       }
       dd {
-        margin: 0.15rem 0 0;
+        margin: 0;
         font-weight: 600;
+        text-align: right;
+        color: var(--pc-color-ink);
       }
       dd.unset {
         font-weight: 400;
-        color: #9aa3b2;
+        color: var(--pc-color-ink-faint);
       }
-      .linkish {
-        border: none;
-        background: none;
-        color: #1a4db3;
-        padding: 0;
-        margin-top: 0.35rem;
-        cursor: pointer;
-        font: inherit;
+      .pc-link-accent {
+        margin-top: 0.75rem;
+        display: inline-block;
       }
       .tabs {
         display: flex;
         gap: 1rem;
-        margin-bottom: 0.75rem;
-        border-bottom: 1px solid #eef2f7;
+        border-bottom: 1px solid var(--pc-color-border);
       }
       .tab {
-        padding: 0.35rem 0;
-        color: #6b7280;
+        padding: 0.35rem 0 0.65rem;
+        color: var(--pc-color-ink-muted);
         font-weight: 600;
       }
       .tab.active {
-        color: #1a4db3;
-        border-bottom: 2px solid #1a4db3;
+        color: var(--pc-color-navy);
+        border-bottom: 2px solid var(--pc-color-navy);
       }
       .month {
         margin: 1rem 0 0.5rem;
         font-size: 0.75rem;
         letter-spacing: 0.04em;
-        color: #6b7280;
+        color: var(--pc-color-ink-muted);
       }
       .entries {
         list-style: none;
@@ -445,21 +397,21 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
       .entries li {
         display: grid;
         grid-template-columns: 6.5rem 1fr;
-        gap: 0.75rem;
-        padding: 0.65rem 0;
+        gap: 0.65rem;
+        padding: 0.45rem 0;
         border-bottom: 1px solid #f1f5f9;
       }
       .entry-date {
-        color: #6b7280;
+        color: var(--pc-color-ink-muted);
         font-size: 0.85rem;
       }
       .entries p {
         margin: 0.2rem 0 0;
-        color: #4b5563;
+        color: var(--pc-color-ink-muted);
       }
       .next-card {
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
+        border: 1px solid var(--pc-color-border);
+        border-radius: var(--pc-radius-sm);
         padding: 0.75rem;
         background: #f8fafc;
       }
@@ -467,16 +419,7 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
         margin: 0 0 0.35rem;
         font-weight: 700;
       }
-      .status {
-        color: #555;
-      }
-      .error {
-        color: #b00020;
-        background: #fdecea;
-        padding: 0.75rem 1rem;
-        border-radius: 6px;
-      }
-      .error.strip {
+      .strip {
         margin-bottom: 0.75rem;
       }
     `,
@@ -484,7 +427,6 @@ const ABOUT_FIELDS: AboutFieldDef[] = [
 })
 export class LeadDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly facade = inject(LeadDetailFacade);
 
@@ -497,7 +439,7 @@ export class LeadDetailComponent implements OnInit {
   readonly lead = signal<PlayClayLead | null>(null);
   readonly activities = signal<PlayClayActivity[]>([]);
   readonly activityError = signal<string | null>(null);
-  /** Default true to match PlayClay About (empties shown as "— not set"). */
+  /** Empties shown as "— not set"; toggle collapses for a denser About (R8). */
   readonly showEmpty = signal(true);
 
   readonly openCount = computed(() => openActivitiesCount(this.activities()));
@@ -552,11 +494,6 @@ export class LeadDetailComponent implements OnInit {
     });
   }
 
-  signOut(): void {
-    this.auth.logout();
-    void this.router.navigateByUrl('/sign-in');
-  }
-
   initials(lead: PlayClayLead): string {
     const name = leadDisplayName(lead);
     const parts = name.split(/\s+/).filter(Boolean);
@@ -586,17 +523,11 @@ export class LeadDetailComponent implements OnInit {
   }
 
   daysAsLead(lead: PlayClayLead): string {
-    const raw = String(lead.created_date ?? '').trim();
-    if (!raw) {
+    const created = parseUtcInstant(lead.created_date);
+    if (created === null) {
       return '—';
     }
-    const created = Date.parse(raw);
-    if (Number.isNaN(created)) {
-      return '—';
-    }
-    const dayMs = 24 * 60 * 60 * 1000;
-    const days = Math.max(0, Math.floor((Date.now() - created) / dayMs));
-    return String(days);
+    return String(utcCalendarDaysAgo(created));
   }
 
   revenueDisplay(lead: PlayClayLead): string {

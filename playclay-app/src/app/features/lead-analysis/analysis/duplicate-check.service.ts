@@ -38,9 +38,7 @@ export class DuplicateCheckService {
       });
     }
 
-    const orgId = this.auth.getOrganizationId();
-    const token = this.auth.getToken();
-    if (!orgId || !token) {
+    if (!this.auth.isSignedIn()) {
       return of({
         isDuplicateFlag: false,
         possibleDuplicate: false,
@@ -51,7 +49,7 @@ export class DuplicateCheckService {
 
     const currentId = leadRouteId(lead);
     // Bound scan: first page only for local/capstone performance (full org scan is T18 stretch).
-    return this.leadsApi.list(orgId, token, { offset: 0, limit: 30 }).pipe(
+    return this.leadsApi.list({ offset: 0, limit: 30 }).pipe(
       map((result) => {
         const matched = result.leads
           .filter((other) => leadRouteId(other) !== currentId)

@@ -1,0 +1,17 @@
+{
+  "seedId": "playclay-capstone-synthetic-v1",
+  "lead": {
+    "_id": "synth-lead-001",
+    "lead_name": "Sam Draft",
+    "company": "Acme Synthetic Co",
+    "email": "sam.draft@example.test",
+    "phone": "+1-555-0100",
+    "enquiry_source": "Email",
+    "lead_status": "New",
+    "owner": [{ "owner_name": "Rep Synthetic" }],
+    "created_date": "2026-12-15T15:18:33.597Z",
+    "rating": "",
+    "gender": ""
+  },
+  "activities": []
+}

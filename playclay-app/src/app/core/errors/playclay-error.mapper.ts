@@ -19,12 +19,21 @@ export class PlayClayErrorMapper {
     if (error instanceof PlayClayApiError) {
       return error;
     }
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      return new PlayClayApiError(fallback);
+    }
     if (error instanceof HttpErrorResponse) {
-      const body = error.error as PlayClayEnvelope | string | null;
-      if (body && typeof body === 'object' && 'statusDescription' in body) {
-        const desc = (body as PlayClayEnvelope).statusDescription;
-        if (typeof desc === 'string' && desc.trim()) {
-          return new PlayClayApiError(desc.trim(), (body as PlayClayEnvelope).statusCode, error.status);
+      const body = error.error as
+        | (PlayClayEnvelope & { message?: string })
+        | string
+        | null;
+      if (body && typeof body === 'object') {
+        const desc =
+          (typeof body.statusDescription === 'string' && body.statusDescription.trim()) ||
+          (typeof body.message === 'string' && body.message.trim()) ||
+          '';
+        if (desc) {
+          return new PlayClayApiError(desc, body.statusCode, error.status);
         }
       }
       if (typeof body === 'string' && body.trim()) {

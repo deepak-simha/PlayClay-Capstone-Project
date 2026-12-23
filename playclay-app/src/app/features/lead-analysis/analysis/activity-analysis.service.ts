@@ -1,10 +1,10 @@
 import { Injectable } from '@angular/core';
-import {
-  TimelineEntry,
-  buildTimeline,
-  parseActivityInstant,
-} from '../../../core/models/activity.helpers';
+import { TimelineEntry, buildTimeline } from '../../../core/models/activity.helpers';
 import { PlayClayActivity, activityType } from '../../../core/models/activity.model';
+import {
+  isWithinUtcCalendarDays,
+  parseActivityUtcInstant,
+} from '../../../core/models/utc-calendar';
 
 export type ActivityChannel = 'emails' | 'calls' | 'meetings' | 'notes';
 
@@ -47,17 +47,20 @@ export class ActivityAnalysisService {
     }
 
     const now = Date.now();
-    const day = 24 * 60 * 60 * 1000;
     const trends = CHANNELS.map((def) => {
       const matching = activities.filter((a) =>
         def.types.includes(activityType(a).toLowerCase()),
       );
+      const inWindow = (activity: PlayClayActivity, days: number) => {
+        const instant = parseActivityUtcInstant(activity);
+        return instant !== null && isWithinUtcCalendarDays(instant, days, now);
+      };
       return {
         channel: def.channel,
         label: def.label,
-        d30: matching.filter((a) => now - parseActivityInstant(a) <= 30 * day).length,
-        d60: matching.filter((a) => now - parseActivityInstant(a) <= 60 * day).length,
-        d90: matching.filter((a) => now - parseActivityInstant(a) <= 90 * day).length,
+        d30: matching.filter((a) => inWindow(a, 30)).length,
+        d60: matching.filter((a) => inWindow(a, 60)).length,
+        d90: matching.filter((a) => inWindow(a, 90)).length,
       };
     });
 

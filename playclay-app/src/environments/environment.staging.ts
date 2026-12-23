@@ -1,17 +1,11 @@
 /**
- * Staging build values — CI should replace cognitoIdentityPoolId via file replace
- * or build-time substitution. Do not commit production secrets.
+ * Staging / GitHub Pages build. CI should substitute `bffBaseUrl` when the BFF host is known (Q18).
+ * Do not commit secrets.
  */
 export const environment = {
   production: true,
-  playclayLoginUrl:
-    'https://api.devfocal.net/dev/baton/auth/playclay/login/v1',
-  playclayLeadsUrl:
-    'https://ycf2a8ddeg.execute-api.ap-south-1.amazonaws.com/dev/playclay/leads',
-  playclayActivityUrl:
-    'https://ycf2a8ddeg.execute-api.ap-south-1.amazonaws.com/dev/playclay/activity',
-  bedrockRegion: 'us-east-1',
-  /** Injected at CI deploy — placeholder only in git */
-  cognitoIdentityPoolId: '${COGNITO_IDENTITY_POOL_ID}',
+  /** Injected at CI deploy — placeholder only in git until Q18 */
+  bffBaseUrl: '${BFF_BASE_URL}',
   enableAnalysisAi: true,
+  requestTimeoutMs: 30_000,
 };

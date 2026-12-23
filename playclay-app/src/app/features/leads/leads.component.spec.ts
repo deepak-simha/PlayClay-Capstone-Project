@@ -12,15 +12,9 @@ describe('LeadsComponent', () => {
   let auth: jasmine.SpyObj<AuthService>;
 
   beforeEach(async () => {
-    auth = jasmine.createSpyObj('AuthService', [
-      'getUserName',
-      'getOrganizationId',
-      'getToken',
-      'logout',
-    ]);
+    auth = jasmine.createSpyObj('AuthService', ['getUserName', 'isSignedIn', 'logout']);
     auth.getUserName.and.returnValue('rep@example.com');
-    auth.getOrganizationId.and.returnValue('org-1');
-    auth.getToken.and.returnValue('tok');
+    auth.isSignedIn.and.returnValue(true);
 
     await TestBed.configureTestingModule({
       imports: [LeadsComponent],
@@ -40,8 +34,9 @@ describe('LeadsComponent', () => {
 
   it('lists leads with mapped fields (R5.AC1)', () => {
     fixture.detectChanges();
+    const base = environment.bffBaseUrl.replace(/\/$/, '');
     const req = httpMock.expectOne(
-      (r) => r.url === environment.playclayLeadsUrl && r.params.get('orgId') === 'org-1',
+      (r) => r.url === `${base}/v1/leads` && r.params.get('limit') === '30',
     );
     req.flush({
       statusCode: 1000,
